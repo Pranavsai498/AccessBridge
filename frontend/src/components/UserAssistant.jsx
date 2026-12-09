@@ -127,7 +127,7 @@ export default function UserAssistant({
         <div
           role="alert"
           className={`p-3 rounded-lg border mb-3 flex items-start gap-2.5 text-xs ${
-            safetyDecision.decision === 'BLOCKED'
+            (safetyDecision.decision === 'BLOCK' || safetyDecision.decision === 'BLOCKED')
               ? 'bg-danger/10 border-danger/40 text-danger'
               : 'bg-warning/10 border-warning/40 text-warning'
           }`}

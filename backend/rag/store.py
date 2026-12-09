@@ -4,12 +4,15 @@ Integrates ChromaDB with a lightweight offline embedding function for instant, d
 Includes source metadata, WCAG 2.2 principles, and cosine similarity ranking.
 """
 
+import logging
 import math
 import hashlib
 from typing import List, Dict, Any, Optional
 from backend.models.schemas import RAGCitation
 from backend.rag.knowledge_data import KNOWLEDGE_DOCUMENTS
 from backend.config import settings
+
+logger = logging.getLogger(__name__)
 
 class OfflineHashedEmbeddingFunction:
     """
@@ -55,6 +58,14 @@ class OfflineHashedEmbeddingFunction:
             embeddings.append(vec)
         return embeddings
 
+    def embed_query(self, input: List[str]) -> List[List[float]]:
+        if isinstance(input, str):
+            input = [input]
+        return self(input)
+
+    def embed_documents(self, input: List[str]) -> List[List[float]]:
+        return self(input)
+
 class RAGStore:
     _instance = None
 
@@ -72,7 +83,36 @@ class RAGStore:
     def _init_chroma(self):
         try:
             import chromadb
-            client = chromadb.PersistentClient(path=settings.CHROMA_PERSIST_DIRECTORY)
+            try:
+                from chromadb.config import Settings as ChromaSettings
+                chroma_settings = ChromaSettings(anonymized_telemetry=False)
+            except Exception:
+                chroma_settings = None
+
+            client = None
+            try:
+                if chroma_settings is not None:
+                    client = chromadb.PersistentClient(path=settings.CHROMA_PERSIST_DIRECTORY, settings=chroma_settings)
+                else:
+                    client = chromadb.PersistentClient(path=settings.CHROMA_PERSIST_DIRECTORY)
+            except (KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException as exc:
+                logger.warning(
+                    "ChromaDB PersistentClient failed (%s); falling back to EphemeralClient.",
+                    exc,
+                )
+                if hasattr(chromadb, "EphemeralClient"):
+                    client = (
+                        chromadb.EphemeralClient(settings=chroma_settings)
+                        if chroma_settings is not None
+                        else chromadb.EphemeralClient()
+                    )
+
+            if client is None:
+                self.chroma_collection = None
+                return
+
             emb_fn = OfflineHashedEmbeddingFunction()
             self.chroma_collection = client.get_or_create_collection(
                 name="accessbridge_wcag_guidance",
@@ -96,7 +136,13 @@ class RAGStore:
                     documents=texts,
                     metadatas=metadatas
                 )
-        except Exception:
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as exc:
+            logger.warning(
+                "ChromaDB unavailable (%s); using built-in WCAG keyword/Jaccard ranker.",
+                exc,
+            )
             self.chroma_collection = None
 
     def search(self, query: str, k: int = 3, threshold: float = 0.25) -> List[RAGCitation]:
@@ -130,8 +176,10 @@ class RAGStore:
                             ))
                     if citations:
                         return citations
-            except Exception:
-                pass
+            except (KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException as exc:
+                logger.warning("ChromaDB query failed (%s); falling back to local ranker.", exc)
 
         # 2. Resilient Keyword + Jaccard Semantic Ranker
         query_tokens = set(query_clean.split())

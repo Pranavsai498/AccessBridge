@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ShieldCheck, AlertTriangle, Check, Edit2 } from 'lucide-react';
 
 export default function ConfirmationDialog({
@@ -6,6 +6,15 @@ export default function ConfirmationDialog({
   onConfirm,
   onCancel
 }) {
+  useEffect(() => {
+    if (!payload) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && onCancel) onCancel();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [payload, onCancel]);
+
   if (!payload) return null;
 
   return (

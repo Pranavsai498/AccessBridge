@@ -26,6 +26,7 @@ INJECTION_PATTERNS = [
 
 COMPILED_INJECTION_REGEX = re.compile("|".join(INJECTION_PATTERNS), re.IGNORECASE)
 
+
 class InjectionDefense:
     @staticmethod
     def inspect_text(text: str, source: str = "webpage") -> Tuple[bool, List[str]]:
@@ -36,12 +37,7 @@ class InjectionDefense:
         if not text:
             return False, []
 
-        matches = COMPILED_INJECTION_REGEX.findall(text)
-        # findall with groups returns tuples, let's extract matches
-        found_matches = []
-        for m in COMPILED_INJECTION_REGEX.finditer(text):
-            found_matches.append(m.group(0))
-
+        found_matches = [m.group(0) for m in COMPILED_INJECTION_REGEX.finditer(text)]
         if found_matches:
             return True, found_matches
         return False, []

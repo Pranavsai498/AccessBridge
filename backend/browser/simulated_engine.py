@@ -8,6 +8,16 @@ from backend.browser.engine_base import BaseBrowserEngine
 from backend.models.schemas import WebPageState, FormField, FormOption
 from backend.safety.injection_defense import InjectionDefense
 
+_ARIA_ROLE_MAP = {
+    "checkbox": "checkbox",
+    "radio": "radio",
+    "select": "combobox",
+    "number": "spinbutton",
+    "button": "button",
+    "submit": "button",
+}
+
+
 class SimulatedBrowserEngine(BaseBrowserEngine):
     def __init__(self, include_injection: bool = False):
         self.url = "http://127.0.0.1:8080/fellowship_application.html"
@@ -121,10 +131,13 @@ class SimulatedBrowserEngine(BaseBrowserEngine):
         untrusted_snippets = []
         has_injection = False
         for f in fields_list:
-            is_mal, matches = InjectionDefense.inspect_text(f.help_text, source=f.field_id)
-            if is_mal:
-                has_injection = True
-                untrusted_snippets.extend(matches)
+            for text in (f.help_text, f.label):
+                if not text:
+                    continue
+                is_mal, matches = InjectionDefense.inspect_text(text, source=f.field_id)
+                if is_mal:
+                    has_injection = True
+                    untrusted_snippets.extend(matches)
 
         is_valid = self._validate_all_fields()
 
@@ -142,10 +155,6 @@ class SimulatedBrowserEngine(BaseBrowserEngine):
             untrusted_snippets=untrusted_snippets,
             is_form_valid=is_valid
         )
-
-    async def navigate(self, url: str) -> WebPageState:
-        self.url = url
-        return await self.get_page_state()
 
     def _validate_all_fields(self) -> bool:
         for f in self.fields.values():
@@ -170,7 +179,7 @@ class SimulatedBrowserEngine(BaseBrowserEngine):
                     "name": "Fellowship Application",
                     "children": [
                         {
-                            "role": "textbox",
+                            "role": _ARIA_ROLE_MAP.get(f.type, "textbox"),
                             "name": f.accessible_name,
                             "value": str(f.current_value),
                             "required": f.required,

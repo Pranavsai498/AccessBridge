@@ -23,10 +23,44 @@ from backend.safety.injection_defense import InjectionDefense
 MAX_FIELDS = 120
 MAX_TEXT = 400
 
+ALLOWED_FIELD_TYPES = frozenset({
+    "text", "email", "number", "date", "select",
+    "checkbox", "radio", "textarea", "password", "submit", "button",
+})
+
+FIELD_TYPE_ALIASES = {
+    "tel": "text",
+    "phone": "text",
+    "url": "text",
+    "search": "text",
+    "time": "text",
+    "datetime-local": "date",
+    "month": "date",
+    "week": "date",
+    "range": "number",
+    "color": "text",
+}
+
 
 def _clip(value: Any, limit: int = MAX_TEXT) -> str:
     text = "" if value is None else str(value)
     return text[:limit]
+
+
+def _normalize_field_type(raw_type: Any) -> str:
+    ft = _clip(raw_type or "text", 30).strip().lower() or "text"
+    if ft in ALLOWED_FIELD_TYPES:
+        return ft
+    return FIELD_TYPE_ALIASES.get(ft, "text")
+
+
+def _is_field_filled(field: FormField) -> bool:
+    val = field.current_value
+    if val is None or val == "":
+        return False
+    if field.type in ("checkbox", "radio"):
+        return str(val).strip().lower() not in ("", "false", "0", "off", "no")
+    return True
 
 
 def _coerce_field(raw: Dict[str, Any]) -> Optional[FormField]:
@@ -47,7 +81,7 @@ def _coerce_field(raw: Dict[str, Any]) -> Optional[FormField]:
             option.get("selected") if isinstance(option, dict) else False
         )))
 
-    field_type = _clip(raw.get("type") or "text", 30).lower() or "text"
+    field_type = _normalize_field_type(raw.get("type"))
 
     return FormField(
         field_id=field_id,
@@ -96,7 +130,7 @@ class RemoteDOMEngine(BaseBrowserEngine):
 
     def _validate_all_fields(self) -> bool:
         for field in self.fields.values():
-            if field.required and not field.current_value:
+            if field.required and not _is_field_filled(field):
                 return False
             if field.validation_error:
                 return False
@@ -106,7 +140,7 @@ class RemoteDOMEngine(BaseBrowserEngine):
         return [
             field.label or field.field_id
             for field in self.fields.values()
-            if field.required and not field.current_value
+            if field.required and not _is_field_filled(field)
         ]
 
     async def get_page_state(self) -> WebPageState:
@@ -215,7 +249,7 @@ class RemoteDOMEngine(BaseBrowserEngine):
         errors = {
             field.field_id: f"{field.label} is required."
             for field in self.fields.values()
-            if field.required and not field.current_value
+            if field.required and not _is_field_filled(field)
         }
         for field in self.fields.values():
             if field.validation_error:

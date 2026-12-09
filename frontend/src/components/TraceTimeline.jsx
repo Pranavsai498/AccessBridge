@@ -82,7 +82,7 @@ export default function TraceTimeline({ traces = [] }) {
                     isBlocked
                       ? 'var(--status-danger)'
                       : isTool
-                      ? 'var(--accent-cyan)'
+                      ? 'var(--accent-orange)'
                       : 'var(--primary)'
                   }`,
                   borderRadius: 'var(--radius-sm)',
@@ -104,12 +104,12 @@ export default function TraceTimeline({ traces = [] }) {
                   <div
                     style={{
                       fontFamily: 'var(--font-mono)',
-                      color: 'var(--accent-cyan)',
+                      color: 'var(--accent-orange)',
                       fontSize: '0.72rem',
-                      background: 'rgba(6, 182, 212, 0.08)',
+                      background: 'rgba(249, 115, 22, 0.08)',
                       padding: '0.35rem 0.55rem',
                       borderRadius: 'var(--radius-xs)',
-                      border: '1px solid rgba(6, 182, 212, 0.2)',
+                      border: '1px solid rgba(249, 115, 22, 0.2)',
                       margin: '0.35rem 0'
                     }}
                   >

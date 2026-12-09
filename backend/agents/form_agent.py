@@ -82,11 +82,14 @@ class FormInteractionAgent:
                 confidence = 0.0
             confidence = max(0.0, min(1.0, confidence))
 
+            raw_action = str(raw.get("action_type", "type")).strip().lower()
+            valid_action = raw_action if raw_action in {"type", "click", "select", "clear", "focus"} else "type"
+
             updates.append(
                 FieldUpdate(
                     field_id=field_id,
                     value=raw.get("value"),
-                    action_type=raw.get("action_type", "type"),
+                    action_type=valid_action,
                     confidence=confidence,
                     reasoning=str(
                         raw.get(
@@ -127,7 +130,7 @@ class FormInteractionAgent:
         overall_confidence = min(confidence_values, default=0.0)
         model_confidence = self._clamp(mapping.get("confidence", overall_confidence))
         if updates:
-            overall_confidence = min(overall_confidence or model_confidence, model_confidence)
+            overall_confidence = min(overall_confidence, model_confidence)
         else:
             overall_confidence = model_confidence
 

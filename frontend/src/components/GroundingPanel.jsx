@@ -40,8 +40,8 @@ export default function GroundingPanel({ citations = [] }) {
         style={{
           padding: '0.85rem 1rem',
           borderRadius: 'var(--radius-md)',
-          background: 'rgba(56, 189, 248, 0.06)',
-          border: '1px solid rgba(56, 189, 248, 0.2)',
+          background: 'rgba(16, 185, 129, 0.06)',
+          border: '1px solid rgba(16, 185, 129, 0.2)',
           display: 'flex',
           gap: '0.75rem',
           alignItems: 'flex-start',
@@ -114,9 +114,9 @@ export default function GroundingPanel({ citations = [] }) {
                       fontWeight: 700,
                       padding: '0.15rem 0.45rem',
                       borderRadius: 'var(--radius-xs)',
-                      background: 'rgba(56, 189, 248, 0.12)',
+                      background: 'rgba(16, 185, 129, 0.12)',
                       color: 'var(--primary)',
-                      border: '1px solid rgba(56, 189, 248, 0.3)',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
                       fontFamily: 'var(--font-mono)'
                     }}
                   >

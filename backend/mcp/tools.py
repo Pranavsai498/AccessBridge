@@ -3,10 +3,16 @@ MCP Tools Implementation for AccessBridge
 Implements the 13 required MCP tools for browser control, accessibility profile, RAG knowledge, and audit logging.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Dict, Any, List, Optional
-from mcp.server.fastmcp import FastMCP
-from backend.models.schemas import AccessibilityProfile, RAGCitation, WebPageState
+try:
+    from mcp.server.fastmcp import FastMCP
+except (ImportError, ModuleNotFoundError):
+    from mcp.server.mcpserver import MCPServer as FastMCP
+from backend.models.schemas import AccessibilityProfile, FormField, RAGCitation, WebPageState
 from backend.rag.store import RAGStore
+from backend.safety.pii_guard import PIIGuard
 
 # Initialize FastMCP Server
 mcp_server = FastMCP(
@@ -15,20 +21,48 @@ mcp_server = FastMCP(
 )
 
 # Active engine reference (swappable between Playwright and Simulated)
+# _scoped_browser_engine provides per-request/per-task isolation for concurrent requests.
 _active_browser_engine = None
+_scoped_browser_engine: ContextVar[Any] = ContextVar("_scoped_browser_engine", default=None)
 _active_profile: AccessibilityProfile = AccessibilityProfile()
 _audit_trail: List[Dict[str, Any]] = []
+_MAX_AUDIT_TRAIL = 1000
+
 
 def set_active_browser_engine(engine):
     global _active_browser_engine
     _active_browser_engine = engine
 
+
+@contextmanager
+def scoped_browser_engine(engine):
+    """Temporarily bind a browser engine to the current async task without mutating global state."""
+    token = _scoped_browser_engine.set(engine)
+    try:
+        yield engine
+    finally:
+        _scoped_browser_engine.reset(token)
+
+
 def get_active_browser_engine():
+    scoped = _scoped_browser_engine.get()
+    if scoped is not None:
+        return scoped
     global _active_browser_engine
     if _active_browser_engine is None:
         from backend.browser.simulated_engine import SimulatedBrowserEngine
         _active_browser_engine = SimulatedBrowserEngine()
     return _active_browser_engine
+
+
+def _is_field_filled(field: FormField) -> bool:
+    val = field.current_value
+    if val is None or val == "":
+        return False
+    if field.type in ("checkbox", "radio"):
+        return str(val).strip().lower() not in ("", "false", "0", "off", "no")
+    return True
+
 
 # =========================================================================
 # MCP Tools (Exposed via FastMCP and directly callable by LangGraph agents)
@@ -92,8 +126,11 @@ async def browser_validate_form() -> Dict[str, Any]:
     """Runs form validation and returns error status for each field."""
     engine = get_active_browser_engine()
     state = await engine.get_page_state()
-    errors = {f.field_id: f.validation_error for f in state.fields if f.validation_error}
-    missing_required = [f.field_id for f in state.fields if f.required and not f.current_value]
+    errors = {f.field_id: f.validation_error for f in state.fields if f.visible and f.validation_error}
+    missing_required = [
+        f.field_id for f in state.fields
+        if f.visible and f.required and not _is_field_filled(f)
+    ]
     return {
         "is_valid": len(errors) == 0 and len(missing_required) == 0,
         "errors": errors,
@@ -110,9 +147,12 @@ def user_get_preferences() -> Dict[str, Any]:
 def user_update_preferences(preferences: Dict[str, Any]) -> Dict[str, Any]:
     """Updates user interaction preferences (e.g. plain language, step-by-step, high contrast)."""
     global _active_profile
+    valid_fields = set(AccessibilityProfile.model_fields.keys())
+    merged = _active_profile.model_dump()
     for k, v in preferences.items():
-        if hasattr(_active_profile, k):
-            setattr(_active_profile, k, v)
+        if k in valid_fields:
+            merged[k] = v
+    _active_profile = AccessibilityProfile.model_validate(merged)
     return _active_profile.model_dump()
 
 @mcp_server.tool()
@@ -126,7 +166,9 @@ def knowledge_search(query: str, k: int = 3) -> List[Dict[str, Any]]:
 def audit_log(entry: Dict[str, Any]) -> bool:
     """Appends an immutable structured audit log entry."""
     global _audit_trail
-    _audit_trail.append(entry)
+    if len(_audit_trail) >= _MAX_AUDIT_TRAIL:
+        _audit_trail.pop(0)
+    _audit_trail.append(PIIGuard.redact_structure(entry))
     return True
 
 @mcp_server.tool()

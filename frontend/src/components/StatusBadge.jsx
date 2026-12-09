@@ -40,10 +40,10 @@ export default function StatusBadge({
       dot: 'var(--text-muted)'
     },
     accent: {
-      bg: 'rgba(99, 102, 241, 0.12)',
-      border: 'rgba(99, 102, 241, 0.3)',
-      color: 'var(--accent-violet)',
-      dot: 'var(--accent-violet)'
+      bg: 'rgba(192, 70, 184, 0.12)',
+      border: 'rgba(192, 70, 184, 0.3)',
+      color: 'var(--accent-purple)',
+      dot: 'var(--accent-purple)'
     }
   };
 

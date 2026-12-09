@@ -61,7 +61,7 @@ MONEY_CONTEXT = (
 )
 
 AFFIRMATIVE = ("yes", "yeah", "yep", "sure", "i do", "i need", "please do", "correct", "true")
-NEGATIVE = ("no ", "nope", "i do not", "i don't", "not required", "false", "none")
+NEGATIVE = ("no", "nope", "i do not", "i don't", "not required", "false", "none")
 
 AMBIGUITY_PATTERNS = (
     r"\beither\b.*\bor\b",
@@ -541,9 +541,9 @@ def map_answer(
         relevant = _field_keyword_score(field, text) > 0 or current_field_id == field.field_id
         if not relevant:
             continue
-        if any(lowered.startswith(a) or f" {a}" in lowered for a in AFFIRMATIVE):
+        if any(re.search(rf"(?i)\b{re.escape(a)}\b", lowered) for a in AFFIRMATIVE):
             add(field, True, "click", 0.93, "Interpreted an affirmative answer.")
-        elif any(n in lowered for n in NEGATIVE):
+        elif any(re.search(rf"(?i)\b{re.escape(n)}\b", lowered) for n in NEGATIVE):
             add(field, False, "click", 0.93, "Interpreted a negative answer.")
 
     # 5f. Names and other free-text fields.
@@ -553,7 +553,7 @@ def map_answer(
         field_words = [w for w in _tokens(_field_text(field)) if len(w) > 2][:6]
         if "name" in field_words:
             match = re.search(
-                r"(?i)(?:my\s+(?:full\s+)?(?:legal\s+)?name\s+is|i\s+am|this\s+is)\s+([A-Za-z][A-Za-z.'\- ]{1,60})",
+                r"(?i)(?:my\s+(?:full\s+)?(?:legal\s+)?name\s+is|i\s+am|this\s+is)\s+([A-Za-z][A-Za-z.'\- ]{1,60}?)(?=\s+(?:and\s+(?:my\s+)?|with\s+|my\s+email|email|phone|born|dob|income)\b|[,;!?]|$)",
                 text,
             )
             if match:

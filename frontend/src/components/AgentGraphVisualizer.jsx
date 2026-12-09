@@ -12,12 +12,12 @@ const NODES = [
 
 export default function AgentGraphVisualizer({ activeAgent, lastDecision }) {
   return (
-    <div className="agent-graph-container" style={{ padding: '1.25rem', background: 'rgba(15, 23, 42, 0.6)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.08)' }}>
+    <div className="agent-graph-container" style={{ padding: '1.25rem', background: 'rgba(17, 17, 17, 0.6)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.08)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <h3 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--primary)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
           LangGraph Multi-Agent Orchestrator
         </h3>
-        <span style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem', borderRadius: '999px', background: 'rgba(56, 189, 248, 0.15)', color: 'var(--primary)', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
+        <span style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--primary)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
           State Machine Graph
         </span>
       </div>
@@ -29,12 +29,12 @@ export default function AgentGraphVisualizer({ activeAgent, lastDecision }) {
             <div
               key={node.id}
               style={{
-                background: isActive ? 'rgba(56, 189, 248, 0.2)' : 'rgba(30, 41, 59, 0.7)',
+                background: isActive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(32, 32, 32, 0.7)',
                 border: `1.5px solid ${isActive ? 'var(--primary)' : 'rgba(255,255,255,0.1)'}`,
                 borderRadius: '8px',
                 padding: '0.75rem 0.5rem',
                 textAlign: 'center',
-                boxShadow: isActive ? '0 0 15px rgba(56, 189, 248, 0.4)' : 'none',
+                boxShadow: isActive ? '0 0 15px rgba(16, 185, 129, 0.4)' : 'none',
                 transition: 'all 0.3s ease',
                 position: 'relative'
               }}
@@ -59,7 +59,7 @@ export default function AgentGraphVisualizer({ activeAgent, lastDecision }) {
           {[
             { key: 'EXECUTE', label: 'EXECUTE (Conf >= 0.85)', color: 'var(--accent-emerald)', bg: 'rgba(16, 185, 129, 0.15)' },
             { key: 'REQUIRE_CONFIRMATION', label: 'CONFIRM (High Risk)', color: 'var(--accent-amber)', bg: 'rgba(245, 158, 11, 0.15)' },
-            { key: 'ASK_CLARIFICATION', label: 'CLARIFY (< 0.85 / Ambiguity)', color: 'var(--accent-cyan)', bg: 'rgba(6, 182, 212, 0.15)' },
+            { key: 'ASK_CLARIFICATION', label: 'CLARIFY (< 0.85 / Ambiguity)', color: 'var(--accent-orange)', bg: 'rgba(249, 115, 22, 0.15)' },
             { key: 'BLOCK', label: 'BLOCK (Untrusted / Attack)', color: 'var(--accent-rose)', bg: 'rgba(244, 63, 94, 0.15)' }
           ].map(route => {
             const isMatch = lastDecision === route.key;

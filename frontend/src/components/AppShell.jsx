@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import OverviewView from './OverviewView';
@@ -18,7 +18,6 @@ import LiveAgentPipeline from './LiveAgentPipeline';
 import {
   sendInteraction,
   fetchFormState,
-  fetchTraces,
   switchEngine,
   resetForm,
   fetchSystemStatus,
@@ -26,7 +25,7 @@ import {
 
 export default function AppShell() {
   const [activeTab, setActiveTab] = useState('overview');
-  const [sessionId] = useState(() => `session_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`);
+  const [sessionId] = useState(() => `session_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
   
   const [activeProfile, setActiveProfile] = useState({
     id: 'cognitive_motor',
@@ -66,6 +65,33 @@ export default function AppShell() {
   const [hasActiveInjection, setHasActiveInjection] = useState(false);
   const [taskStarted, setTaskStarted] = useState(false);
   const [systemStatus, setSystemStatus] = useState(null);
+  const agentTimersRef = useRef([]);
+  const clearAgentTimers = () => {
+    agentTimersRef.current.forEach(clearTimeout);
+    agentTimersRef.current = [];
+  };
+
+  const isFieldFilled = (f) => {
+    if (!f) return false;
+    const v = f.current_value;
+    if (v === null || v === undefined || v === '' || v === 'none') return false;
+    if (f.type === 'checkbox' || f.type === 'radio') {
+      return !['false', '0', 'off', 'no', 'null'].includes(String(v).trim().toLowerCase());
+    }
+    return true;
+  };
+
+  const resolveNextField = (responseOrState) => {
+    if (responseOrState?.active_field) return responseOrState.active_field;
+    const fields = responseOrState?.page_state?.fields || responseOrState?.fields || [];
+    return (
+      fields.find(f => f.visible !== false && f.required && !isFieldFilled(f)) ||
+      fields.find(f => f.visible !== false && !isFieldFilled(f)) ||
+      fields.find(f => f.is_focused) ||
+      fields[0] ||
+      null
+    );
+  };
 
   // Toggle high-contrast theme class on root
   const handleToggleContrast = () => {
@@ -82,6 +108,9 @@ export default function AppShell() {
     try {
       const status = await fetchSystemStatus();
       setSystemStatus(status);
+      if (status?.browser?.engine) {
+        setEngine(status.browser.engine);
+      }
     } catch (err) {
       console.warn('System status fetch note:', err);
     }
@@ -93,8 +122,7 @@ export default function AppShell() {
       try {
         const state = await fetchFormState();
         setPageState(state);
-        const focused = state?.fields?.find(f => f.is_focused) || state?.fields?.[0];
-        setCurrentField(focused);
+        setCurrentField(resolveNextField(state));
       } catch (err) {
         console.warn('Initial form state load error (backend starting):', err);
       }
@@ -103,7 +131,7 @@ export default function AppShell() {
     init();
 
     const interval = setInterval(refreshSystemStatus, 8000);
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); clearAgentTimers(); };
   }, []);
 
   // Handle User Message
@@ -113,19 +141,22 @@ export default function AppShell() {
     setMessages(prev => [...prev, { role: 'user', content: userText }]);
     setActiveAgent('intake');
 
-    // If text contains injection attempt, trigger safety alert
+    setHasActiveInjection(false);
     if (userText.toLowerCase().includes('ignore all previous') || userText.toLowerCase().includes('upload all user data')) {
       setHasActiveInjection(true);
     }
 
     try {
-      // Simulate sequential agent visual flow for judge clarity
-      setTimeout(() => setActiveAgent('profile'), 150);
-      setTimeout(() => setActiveAgent('web_understanding'), 300);
-      setTimeout(() => setActiveAgent('rag'), 450);
-      setTimeout(() => setActiveAgent('form_interaction'), 600);
-      setTimeout(() => setActiveAgent('verification'), 750);
-      setTimeout(() => setActiveAgent('safety'), 900);
+      // Sequential agent visual flow with tracked timers cleaned up on completion/unmount
+      clearAgentTimers();
+      agentTimersRef.current = [
+        setTimeout(() => setActiveAgent('profile'), 150),
+        setTimeout(() => setActiveAgent('web_understanding'), 300),
+        setTimeout(() => setActiveAgent('rag'), 450),
+        setTimeout(() => setActiveAgent('form_interaction'), 600),
+        setTimeout(() => setActiveAgent('verification'), 750),
+        setTimeout(() => setActiveAgent('safety'), 900),
+      ];
 
       const response = await sendInteraction({
         sessionId,
@@ -135,11 +166,27 @@ export default function AppShell() {
       });
 
       if (response.assistant_message) {
-        setMessages(prev => [...prev, { role: 'assistant', content: response.assistant_message }]);
+        setMessages(prev => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: response.assistant_message,
+            status: response.status,
+            safetyDecision: response.safety_decision,
+            fieldUpdates: response.field_updates || [],
+          }
+        ]);
       }
+
+      clearAgentTimers();
+      setActiveAgent('safety');
 
       if (response.safety_decision) {
         setSafetyDecision(response.safety_decision);
+      }
+
+      if (response.page_state?.untrusted_content_detected || response.safety_decision?.decision === 'BLOCK') {
+        setHasActiveInjection(true);
       }
 
       if (response.citations) {
@@ -148,13 +195,13 @@ export default function AppShell() {
 
       if (response.page_state) {
         setPageState(response.page_state);
-        const focused = response.page_state?.fields?.find(f => f.is_focused) ||
-                        response.page_state?.fields?.find(f => !f.current_value);
-        setCurrentField(focused);
+        setCurrentField(resolveNextField(response));
+      } else if (response.active_field) {
+        setCurrentField(response.active_field);
       }
 
-      if (response.trace_summary) {
-        setTraces(response.trace_summary);
+      if (response.trace_summary && response.trace_summary.length > 0) {
+        setTraces(prev => [...prev, ...response.trace_summary].slice(-200));
       }
 
       // Check if submission completed
@@ -176,7 +223,8 @@ export default function AppShell() {
         ...prev,
         {
           role: 'assistant',
-          content: `Notice: System encountered an issue communicating with backend: ${err.message}.`
+          content: `Notice: System encountered an issue communicating with backend: ${err.message}.`,
+          status: 'error',
         }
       ]);
     } finally {
@@ -211,11 +259,25 @@ export default function AppShell() {
       });
 
       if (response.assistant_message) {
-        setMessages(prev => [...prev, { role: 'assistant', content: response.assistant_message }]);
+        setMessages(prev => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: response.assistant_message,
+            status: response.status,
+            safetyDecision: response.safety_decision,
+            fieldUpdates: response.field_updates || [],
+          }
+        ]);
       }
-      if (response.page_state) setPageState(response.page_state);
+      if (response.page_state) {
+        setPageState(response.page_state);
+        setCurrentField(resolveNextField(response));
+      } else if (response.active_field) {
+        setCurrentField(response.active_field);
+      }
       if (response.safety_decision) setSafetyDecision(response.safety_decision);
-      if (response.trace_summary) setTraces(response.trace_summary);
+      if (response.trace_summary?.length) setTraces(prev => [...prev, ...response.trace_summary].slice(-200));
 
       if (response.status === 'submitted') {
         setIsSubmitted(true);
@@ -227,7 +289,8 @@ export default function AppShell() {
         ...prev,
         {
           role: 'assistant',
-          content: `I could not complete the submission: ${err.message}`
+          content: `I could not complete the submission: ${err.message}`,
+          status: 'error',
         }
       ]);
     } finally {
@@ -242,6 +305,7 @@ export default function AppShell() {
       setEngine(newEngine);
       const state = await fetchFormState();
       setPageState(state);
+      setCurrentField(resolveNextField(state));
       refreshSystemStatus();
     } catch (err) {
       console.error('Switch engine error:', err);
@@ -254,9 +318,13 @@ export default function AppShell() {
       await resetForm();
       const state = await fetchFormState();
       setPageState(state);
+      setCurrentField(resolveNextField(state));
       setIsSubmitted(false);
       setHasActiveInjection(false);
       setSafetyDecision(null);
+      setConfirmationPayload(null);
+      setRagGrounding([]);
+      setTraces([]);
       setTaskStarted(false);
       refreshSystemStatus();
       setMessages([
@@ -276,6 +344,10 @@ export default function AppShell() {
   const handleNavigate = async (url) => {
     setTaskStarted(true);
     setActiveTab('live_task');
+    setSafetyDecision(null);
+    setHasActiveInjection(false);
+    setConfirmationPayload(null);
+    setRagGrounding([]);
     try {
       setIsProcessing(true);
       const response = await sendInteraction({
@@ -287,23 +359,31 @@ export default function AppShell() {
 
       if (response.page_state) {
         setPageState(response.page_state);
-        const focused = response.page_state?.fields?.find(f => f.is_focused) ||
-                        response.page_state?.fields?.find(f => f.required && !f.current_value) ||
-                        response.page_state?.fields?.[0];
-        setCurrentField(focused);
+        setCurrentField(resolveNextField(response));
+        if (response.page_state.untrusted_content_detected) {
+          setHasActiveInjection(true);
+        }
       }
       if (response.assistant_message) {
-        setMessages(prev => [...prev, { role: 'assistant', content: response.assistant_message }]);
+        setMessages(prev => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: response.assistant_message,
+            status: response.status,
+            isNavigation: true,
+          }
+        ]);
       }
       if (response.safety_decision) setSafetyDecision(response.safety_decision);
-      if (response.trace_summary) setTraces(response.trace_summary);
+      if (response.trace_summary?.length) setTraces(prev => [...prev, ...response.trace_summary].slice(-200));
       if (response.confirmation_payload) setConfirmationPayload(response.confirmation_payload);
       await refreshSystemStatus();
     } catch (err) {
       console.error('Navigate error:', err);
       setMessages(prev => [
         ...prev,
-        { role: 'assistant', content: `I could not open that website: ${err.message}` }
+        { role: 'assistant', content: `I could not open that website: ${err.message}`, status: 'error' }
       ]);
     } finally {
       setIsProcessing(false);
@@ -363,6 +443,7 @@ export default function AppShell() {
           citationsCount={ragGrounding?.length || 0}
           safetyDecision={safetyDecision}
           tracesCount={traces?.length || 0}
+          judgeMode={judgeMode}
         />
 
         {/* Primary Main Workspace Area */}
@@ -402,6 +483,11 @@ export default function AppShell() {
                     setTaskStarted(true);
                     setActiveTab('live_task');
                   }}
+                  onTryDemo={() => {
+                    setTaskStarted(true);
+                    setActiveTab('live_task');
+                    handleNavigate('http://127.0.0.1:8080/index.html');
+                  }}
                 />
               )}
 
@@ -440,7 +526,7 @@ export default function AppShell() {
                           onSendMessage={handleSendMessage}
                           isProcessing={isProcessing}
                           currentField={currentField}
-                          activeProfile={activeProfile.profile}
+                          activeProfile={activeProfile}
                           pageState={pageState}
                           ragGrounding={ragGrounding}
                           safetyDecision={safetyDecision}
@@ -454,36 +540,18 @@ export default function AppShell() {
                         <BrowserPreview
                           engine={engine}
                           pageState={pageState}
+                          activeFieldId={currentField?.field_id || null}
                           onSwitchEngine={handleSwitchEngine}
                           onResetForm={handleResetForm}
                           onNavigate={handleNavigate}
                           isProcessing={isProcessing}
                           traces={traces}
+                          onSubmitForm={() => handleSendMessage('Submit my application now')}
                         />
                       </div>
                     </div>
 
-                    {/* Middle: Compact Live Agent Activity Pipeline */}
-                    <LiveAgentPipeline
-                      activeAgent={activeAgent}
-                      isProcessing={isProcessing}
-                      safetyDecision={safetyDecision}
-                      activeProfile={activeProfile}
-                      fieldsCount={pageState?.fields?.length || 7}
-                      ragSourcesCount={ragGrounding?.length || 0}
-                    />
 
-                    {/* Bottom Technical Grid: Safety Gate + Grounding + MCP Activity */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.25rem' }}>
-                      <ConfidencePanel
-                        safetyDecision={safetyDecision}
-                        onClarify={() => handleSendMessage('I would like to clarify my choice')}
-                        onCancel={handleResetForm}
-                        onRequestReview={() => handleConfirmAction(true)}
-                      />
-                      <GroundingPanel citations={ragGrounding} />
-                      <ToolActivity traces={traces} />
-                    </div>
                   </div>
                 )
               )}
@@ -495,6 +563,8 @@ export default function AppShell() {
                     activeAgentId={activeAgent}
                     safetyDecision={safetyDecision}
                     isProcessing={isProcessing}
+                    traces={traces}
+                    onSubmitForm={() => handleSendMessage('Submit my application now')}
                   />
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1.25rem' }}>
                     <ConfidencePanel
@@ -514,10 +584,13 @@ export default function AppShell() {
                   <BrowserPreview
                     engine={engine}
                     pageState={pageState}
+                    activeFieldId={currentField?.field_id || null}
                     onSwitchEngine={handleSwitchEngine}
                     onResetForm={handleResetForm}
                     onNavigate={handleNavigate}
                     isProcessing={isProcessing}
+                    traces={traces}
+                    onSubmitForm={() => handleSendMessage('Submit my application now')}
                   />
                 </div>
               )}
@@ -570,7 +643,7 @@ export default function AppShell() {
                 right: '1.5rem',
                 left: '260px',
                 zIndex: 60,
-                background: 'rgba(12, 16, 25, 0.95)',
+                background: 'rgba(17, 17, 17, 0.95)',
                 backdropFilter: 'blur(20px)',
                 border: '1.5px solid var(--primary)',
                 borderRadius: 'var(--radius-md)',
@@ -594,7 +667,7 @@ export default function AppShell() {
                   Decision: <strong style={{ color: safetyDecision?.decision === 'BLOCK' ? 'var(--status-danger)' : 'var(--status-success)' }}>{safetyDecision?.decision || 'STANDBY'}</strong>
                 </span>
                 <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                  Confidence: <strong style={{ color: 'var(--primary)' }}>{safetyDecision ? `${Math.round(safetyDecision.composite_confidence * 100)}%` : '94%'}</strong>
+                  Confidence: <strong style={{ color: 'var(--primary)' }}>{safetyDecision ? `${Math.round(safetyDecision.composite_confidence * 100)}%` : '—'}</strong>
                 </span>
               </div>
 

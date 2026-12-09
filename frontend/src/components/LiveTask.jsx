@@ -63,6 +63,9 @@ export default function LiveTask({
       recognition.onerror = () => setIsListening(false);
       recognition.onend = () => setIsListening(false);
       recognitionRef.current = recognition;
+      return () => {
+        try { recognition.abort(); } catch {}
+      };
     }
   }, []);
 
@@ -234,6 +237,37 @@ export default function LiveTask({
               Open & Understand
             </button>
           </form>
+
+          {/* 1-Click Built-in Demo Forms */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)' }}>Or try a built-in form:</span>
+            {[
+              { label: 'Fellowship Form (7 fields)', url: 'http://127.0.0.1:8080/index.html' },
+              { label: 'Opportunity Portal (35+ fields)', url: 'http://127.0.0.1:8080/portal.html' }
+            ].map((demo) => (
+              <button
+                key={demo.url}
+                type="button"
+                disabled={isProcessing || !onNavigate}
+                onClick={() => {
+                  setWebsiteUrl(demo.url);
+                  if (onNavigate) onNavigate(demo.url);
+                }}
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  padding: '0.32rem 0.7rem',
+                  borderRadius: 'var(--radius-full)',
+                  background: 'rgba(16, 185, 129, 0.1)',
+                  color: 'var(--primary)',
+                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  cursor: 'pointer'
+                }}
+              >
+                {demo.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* 3 Structured Information Cards */}
@@ -259,7 +293,7 @@ export default function LiveTask({
               </div>
 
               <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--primary)', marginBottom: '0.75rem' }}>
-                Cognitive + Motor Assistance
+                {`${activeProfile?.name || 'Cognitive + Motor'} Assistance`}
               </h3>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
@@ -315,7 +349,7 @@ export default function LiveTask({
             style={{
               padding: '1.25rem',
               borderRadius: 'var(--radius-md)',
-              background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(99, 102, 241, 0.05))',
+              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(192, 70, 184, 0.05))',
               border: '1.5px solid var(--primary)',
               display: 'flex',
               flexDirection: 'column',
@@ -346,7 +380,7 @@ export default function LiveTask({
                 <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem', borderRadius: 'var(--radius-xs)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--status-success)', fontWeight: 700 }}>
                   Accessibility: Supported
                 </span>
-                <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem', borderRadius: 'var(--radius-xs)', background: 'rgba(56, 189, 248, 0.15)', color: 'var(--primary)', fontWeight: 700 }}>
+                <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem', borderRadius: 'var(--radius-xs)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--primary)', fontWeight: 700 }}>
                   {pageState?.fields?.length || 'Fields discovered automatically'}
                 </span>
               </div>
@@ -394,7 +428,7 @@ export default function LiveTask({
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-dim)' }}>
                   DEMO SCENARIOS
                 </span>
-                <Zap style={{ width: 16, height: 16, color: 'var(--accent-cyan)' }} />
+                <Zap style={{ width: 16, height: 16, color: 'var(--accent-orange)' }} />
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.78rem' }}>
@@ -411,7 +445,7 @@ export default function LiveTask({
                   <span>Prompt injection defense</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-secondary)' }}>
-                  <ShieldAlert style={{ width: 13, height: 13, color: 'var(--accent-violet)' }} />
+                  <ShieldAlert style={{ width: 13, height: 13, color: 'var(--accent-purple)' }} />
                   <span>High-risk submission (WCAG 3.3.4)</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: 'var(--text-secondary)' }}>
@@ -430,9 +464,9 @@ export default function LiveTask({
                 borderRadius: 'var(--radius-sm)',
                 fontSize: '0.75rem',
                 fontWeight: 700,
-                background: 'rgba(56, 189, 248, 0.12)',
+                background: 'rgba(16, 185, 129, 0.12)',
                 color: 'var(--primary)',
-                border: '1px solid rgba(56, 189, 248, 0.3)',
+                border: '1px solid rgba(16, 185, 129, 0.3)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -560,8 +594,16 @@ export default function LiveTask({
           }}
         >
           {(() => {
-            const required = pageState.fields.filter(f => f.required && f.visible);
-            const completed = required.filter(f => f.current_value !== '' && f.current_value !== null && f.current_value !== undefined).length;
+            const isFilled = (f) => {
+              const v = f?.current_value;
+              if (v === '' || v === null || v === undefined || v === 'none') return false;
+              if (f?.type === 'checkbox' || f?.type === 'radio') {
+                return !['false', '0', 'off', 'no', 'null'].includes(String(v).trim().toLowerCase());
+              }
+              return true;
+            };
+            const required = pageState.fields.filter(f => f.required && f.visible !== false);
+            const completed = required.filter(isFilled).length;
             const percent = required.length ? Math.round((completed / required.length) * 100) : 100;
             return (
               <>
@@ -586,7 +628,7 @@ export default function LiveTask({
           style={{
             padding: '0.75rem 1rem',
             borderRadius: 'var(--radius-sm)',
-            background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(99, 102, 241, 0.06))',
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(192, 70, 184, 0.06))',
             border: '1.5px solid var(--primary)',
             marginBottom: '0.75rem',
             boxShadow: 'var(--shadow-subtle)'
@@ -595,7 +637,7 @@ export default function LiveTask({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.2rem' }}>
             <span style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <Layers style={{ width: 13, height: 13 }} />
-              Current Field Focus: {currentField.label || currentField.field_id}
+              Current Field Focus: {(currentField.label || currentField.field_id || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim()}
             </span>
             {currentField.required && (
               <span
@@ -675,18 +717,57 @@ export default function LiveTask({
 
                 <div>{msg.content}</div>
 
-                {/* Verification Step Pills under Assistant replies */}
-                {!isUser && idx > 0 && (
+                {/* Verification Step Pills under Assistant replies (reflect real outcome) */}
+                {!isUser && idx > 0 && msg.status && (
                   <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--status-success)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                      ✓ Intent understood
-                    </span>
-                    <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(56, 189, 248, 0.15)', color: 'var(--primary)', border: '1px solid rgba(56, 189, 248, 0.3)' }}>
-                      ✓ Field identified
-                    </span>
-                    <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(129, 140, 248, 0.15)', color: 'var(--accent-violet)', border: '1px solid rgba(129, 140, 248, 0.3)' }}>
-                      ✓ Action verified
-                    </span>
+                    {msg.isNavigation ? (
+                      <>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--status-success)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                          ✓ Page inspected
+                        </span>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--primary)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                          ✓ Controls mapped
+                        </span>
+                      </>
+                    ) : msg.status === 'blocked' || msg.safetyDecision?.decision === 'BLOCK' ? (
+                      <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'var(--status-danger-bg)', color: 'var(--status-danger)', border: '1px solid var(--status-danger-border)' }}>
+                        ⛔ Blocked by safety gate
+                      </span>
+                    ) : msg.status === 'error' ? (
+                      <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'var(--status-danger-bg)', color: 'var(--status-danger)', border: '1px solid var(--status-danger-border)' }}>
+                        ✗ Field update failed
+                      </span>
+                    ) : msg.status === 'need_clarification' || msg.safetyDecision?.decision === 'ASK_CLARIFICATION' ? (
+                      <>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--status-success)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                          ✓ Intent analyzed
+                        </span>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'var(--status-warning-bg)', color: 'var(--status-warning)', border: '1px solid var(--status-warning-border)' }}>
+                          ⚠ Clarification needed
+                        </span>
+                      </>
+                    ) : msg.status === 'need_confirmation' || msg.safetyDecision?.decision === 'REQUIRE_CONFIRMATION' ? (
+                      <>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--status-success)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                          ✓ Form validated
+                        </span>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'var(--status-warning-bg)', color: 'var(--status-warning)', border: '1px solid var(--status-warning-border)' }}>
+                          ⚠ Awaiting approval
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--status-success)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                          ✓ Intent understood
+                        </span>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(16, 185, 129, 0.15)', color: 'var(--primary)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                          ✓ Field identified
+                        </span>
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, padding: '0.1rem 0.4rem', borderRadius: 'var(--radius-full)', background: 'rgba(192, 70, 184, 0.15)', color: 'var(--accent-purple)', border: '1px solid rgba(192, 70, 184, 0.3)' }}>
+                          ✓ Action verified
+                        </span>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -695,7 +776,7 @@ export default function LiveTask({
         })}
 
         {isProcessing && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 0.85rem', borderRadius: 'var(--radius-sm)', background: 'rgba(56, 189, 248, 0.1)', color: 'var(--primary)', fontSize: '0.75rem', width: 'fit-content' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 0.85rem', borderRadius: 'var(--radius-sm)', background: 'rgba(16, 185, 129, 0.1)', color: 'var(--primary)', fontSize: '0.75rem', width: 'fit-content' }}>
             <Sparkles style={{ width: 14, height: 14 }} className="animate-spin" />
             <span>Agent reasoning and verifying browser field mapping...</span>
           </div>

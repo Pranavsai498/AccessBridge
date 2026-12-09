@@ -239,7 +239,14 @@ if (SpeechRecognition) {
       recognition.stop();
       return;
     }
-    recognition.start();
+    recognition.onerror = (err) => {
+      addMessage(`Voice input error: ${err?.error || "microphone unavailable"}.`, "error");
+    };
+    try {
+      recognition.start();
+    } catch (err) {
+      addMessage("Could not start voice input. Please check microphone permissions.", "error");
+    }
     listening = true;
     el.mic.setAttribute("aria-pressed", "true");
   });

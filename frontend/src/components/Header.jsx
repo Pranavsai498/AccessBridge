@@ -86,7 +86,7 @@ export default function Header({
             width: '36px',
             height: '36px',
             borderRadius: 'var(--radius-md)',
-            background: 'linear-gradient(135deg, var(--primary), var(--accent-indigo))',
+            background: 'linear-gradient(135deg, var(--primary), var(--accent-purple))',
             color: '#000000',
             fontWeight: 900,
             fontSize: '1.1rem',
@@ -122,9 +122,9 @@ export default function Header({
                 letterSpacing: '0.04em',
                 padding: '0.15rem 0.45rem',
                 borderRadius: 'var(--radius-full)',
-                background: 'rgba(56, 189, 248, 0.12)',
+                background: 'rgba(16, 185, 129, 0.12)',
                 color: 'var(--primary)',
-                border: '1px solid rgba(56, 189, 248, 0.3)'
+                border: '1px solid rgba(16, 185, 129, 0.3)'
               }}
             >
               Agentic A11y Layer
@@ -136,31 +136,58 @@ export default function Header({
         </div>
       </div>
 
-      {/* Center: Real Operational System Status Badges */}
+      {/* Center: Clean Status Indicator (Full technical strip shown only in Judge Mode) */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }} className="header-status-strip">
-        <StatusBadge label="SYSTEM ONLINE" variant="success" pulse size="sm" />
-        <StatusBadge
-          label={`BROWSER: ${browserLabel}`}
-          variant={isBrowserConnected ? 'success' : 'danger'}
-          pulse={!isBrowserConnected}
-          size="sm"
-        />
-        <StatusBadge
-          label={`AGENTS: ${agentsLabel}`}
-          variant={agentsLabel === 'RUNNING' ? 'info' : (agentsLabel === 'BLOCKED' ? 'warning' : 'neutral')}
-          pulse={agentsLabel === 'RUNNING'}
-          size="sm"
-        />
-        <StatusBadge
-          label={`GROUNDING: ${groundingLabel}`}
-          variant={ragGrounding?.length > 0 ? 'accent' : 'info'}
-          size="sm"
-        />
-        <StatusBadge
-          label={`SAFETY: ${safetyLabel}`}
-          variant={safetyLabel === 'BLOCKED' ? 'danger' : (safetyLabel === 'ACTION REVIEW' ? 'warning' : 'success')}
-          size="sm"
-        />
+        {judgeMode ? (
+          <>
+            <StatusBadge label="SYSTEM ONLINE" variant="success" pulse size="sm" />
+            <StatusBadge
+              label={`BROWSER: ${browserLabel}`}
+              variant={isBrowserConnected ? 'success' : 'danger'}
+              pulse={!isBrowserConnected}
+              size="sm"
+            />
+            <StatusBadge
+              label={`AGENTS: ${agentsLabel}`}
+              variant={agentsLabel === 'RUNNING' ? 'info' : (agentsLabel === 'BLOCKED' ? 'warning' : 'neutral')}
+              pulse={agentsLabel === 'RUNNING'}
+              size="sm"
+            />
+            <StatusBadge
+              label={`GROUNDING: ${groundingLabel}`}
+              variant={ragGrounding?.length > 0 ? 'accent' : 'info'}
+              size="sm"
+            />
+            <StatusBadge
+              label={`SAFETY: ${safetyLabel}`}
+              variant={safetyLabel === 'BLOCKED' ? 'danger' : (safetyLabel === 'ACTION REVIEW' ? 'warning' : 'success')}
+              size="sm"
+            />
+          </>
+        ) : (
+          <StatusBadge
+            label={
+              isProcessing
+                ? 'Assisting you...'
+                : safetyLabel === 'BLOCKED'
+                ? 'Blocked for Safety'
+                : safetyLabel === 'ACTION REVIEW'
+                ? 'Ready for Your Review'
+                : 'Assistant Ready'
+            }
+            variant={
+              safetyLabel === 'BLOCKED'
+                ? 'danger'
+                : safetyLabel === 'ACTION REVIEW'
+                ? 'warning'
+                : isProcessing
+                ? 'info'
+                : 'success'
+            }
+            pulse={isProcessing}
+            size="sm"
+          />
+        )}
       </div>
 
       {/* Right Controls: Judge Mode, Contrast & Reset */}
@@ -175,7 +202,7 @@ export default function Header({
             borderRadius: 'var(--radius-sm)',
             fontSize: '0.72rem',
             fontWeight: 700,
-            background: judgeMode ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+            background: judgeMode ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.04)',
             color: judgeMode ? 'var(--primary)' : 'var(--text-secondary)',
             border: `1px solid ${judgeMode ? 'var(--primary)' : 'var(--border-subtle)'}`,
             display: 'flex',

@@ -1,6 +1,9 @@
+from collections import OrderedDict
+from contextlib import asynccontextmanager
 """FastAPI entry point for the AccessBridge conversational form assistant."""
 
 import asyncio
+import logging
 import os
 import re
 import sys
@@ -11,6 +14,8 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 from fastapi import FastAPI, HTTPException
+
+logger = logging.getLogger(__name__)
 from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -22,10 +27,12 @@ from backend.browser.playwright_engine import PlaywrightBrowserEngine
 from backend.browser.remote_engine import RemoteDOMEngine
 from backend.browser.simulated_engine import SimulatedBrowserEngine
 from backend.config import settings
+from backend.llm.provider import LLMProvider
 from backend.graph.workflow import build_accessbridge_graph
 from backend.mcp.tools import (
     get_active_browser_engine,
     mcp_server,
+    scoped_browser_engine,
     set_active_browser_engine,
 )
 from backend.models.schemas import (
@@ -38,10 +45,49 @@ from backend.models.schemas import (
 from backend.observability.audit_store import AuditStore
 from backend.observability.tracer import Tracer
 
+engines = {
+    "playwright": None,
+    "simulated": SimulatedBrowserEngine(),
+}
+active_engine_name = "simulated"
+audit_store = AuditStore()
+
+# Bounded session state (LRU eviction) to prevent unbounded memory growth.
+MAX_SESSIONS = 500
+session_store: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global active_engine_name
+    try:
+        from backend.browser.playwright_engine import async_playwright as _apw
+        if _apw is not None:
+            engines["playwright"] = PlaywrightBrowserEngine()
+        if settings.DEFAULT_BROWSER_ENGINE == "playwright" and engines["playwright"] is not None:
+            active_engine_name = "playwright"
+            set_active_browser_engine(engines["playwright"])
+        else:
+            active_engine_name = "simulated"
+            set_active_browser_engine(engines["simulated"])
+    except Exception:
+        active_engine_name = "simulated"
+        set_active_browser_engine(engines["simulated"])
+    try:
+        yield
+    finally:
+        if engines.get("playwright"):
+            try:
+                await engines["playwright"].close()
+            except Exception:
+                pass
+
+
 app = FastAPI(
     title="AccessBridge Backend API",
     description="AI-powered accessible interface for complex web forms",
     version="2.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -51,42 +97,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-engines = {
-    "playwright": None,
-    "simulated": SimulatedBrowserEngine(),
-}
-active_engine_name = "simulated"
-audit_store = AuditStore()
-
-# Lightweight session state. The browser itself remains managed by the current
-# engine, while conversation history and the current target URL live here.
-session_store: Dict[str, Dict[str, Any]] = {}
-
-
-@app.on_event("startup")
-async def startup_event():
-    global active_engine_name
-    try:
-        engines["playwright"] = PlaywrightBrowserEngine()
-        if settings.DEFAULT_BROWSER_ENGINE == "playwright":
-            active_engine_name = "playwright"
-            set_active_browser_engine(engines["playwright"])
-        else:
-            active_engine_name = "simulated"
-            set_active_browser_engine(engines["simulated"])
-    except Exception:
-        active_engine_name = "simulated"
-        set_active_browser_engine(engines["simulated"])
-
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    if engines.get("playwright"):
-        try:
-            await engines["playwright"].close()
-        except Exception:
-            pass
 
 
 demo_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "demo_site")
@@ -101,7 +111,7 @@ async def root():
         "status": "online",
         "version": "2.0.0",
         "llm_provider": settings.LLM_PROVIDER,
-        "gemini_model": settings.GEMINI_MODEL,
+        "gemini_model": LLMProvider.effective_model(),
         "docs_url": "/docs",
         "health_check": "/health",
     }
@@ -116,21 +126,28 @@ async def health_check():
         "active_engine": active_engine_name,
         "llm_provider": settings.LLM_PROVIDER,
         "gemini_configured": bool(settings.GEMINI_API_KEY),
-        "gemini_model": settings.GEMINI_MODEL,
+        "gemini_model": LLMProvider.effective_model(),
     }
 
 
 @app.get("/api/status/system")
 async def get_system_status():
     engine = get_active_browser_engine()
-    state = await engine.get_page_state()
+    state = None
+    browser_status = "DISCONNECTED"
+    try:
+        state = await engine.get_page_state()
+        browser_status = "CONNECTED" if state else "DISCONNECTED"
+    except Exception as exc:
+        logger.warning("Transient error reading browser state for system status: %s", exc)
+        browser_status = "NAVIGATING" if getattr(engine, "url", "") else "DISCONNECTED"
     return {
         "system_online": True,
         "browser": {
-            "status": "CONNECTED" if state else "DISCONNECTED",
+            "status": browser_status,
             "engine": active_engine_name,
             "fields_count": len(state.fields) if state else 0,
-            "url": state.url if state else "",
+            "url": state.url if state else getattr(engine, "url", ""),
             "title": state.title if state else "",
         },
         "agents": {
@@ -141,7 +158,7 @@ async def get_system_status():
         "semantic_understanding": {
             "status": "READY" if settings.GEMINI_API_KEY else "FALLBACK",
             "provider": "Gemini",
-            "model": settings.GEMINI_MODEL,
+            "model": LLMProvider.effective_model(),
         },
         "safety": {
             "status": "READY",
@@ -182,6 +199,15 @@ async def get_browser_a11y_tree():
     }
 
 
+_BLOCKED_METADATA_HOSTS = frozenset({
+    "169.254.169.254",
+    "169.254.170.2",
+    "metadata.google.internal",
+    "metadata",
+    "fd00:ec2::254",
+})
+
+
 def _validate_url(url: str) -> str:
     candidate = url.strip()
     parsed = urlparse(candidate)
@@ -189,6 +215,12 @@ def _validate_url(url: str) -> str:
         raise HTTPException(
             status_code=400,
             detail="Please provide a complete website URL beginning with http:// or https://.",
+        )
+    hostname = (parsed.hostname or "").strip().lower()
+    if hostname in _BLOCKED_METADATA_HOSTS:
+        raise HTTPException(
+            status_code=400,
+            detail="Access to internal cloud metadata endpoints is blocked for security.",
         )
     return candidate
 
@@ -206,13 +238,16 @@ def _strip_url(message: str, url: str) -> str:
 
 
 def _session(session_id: str) -> Dict[str, Any]:
-    return session_store.setdefault(
-        session_id,
-        {
-            "website_url": "",
-            "conversation_history": [],
-        },
-    )
+    if session_id in session_store:
+        session_store.move_to_end(session_id)
+        return session_store[session_id]
+    if len(session_store) >= MAX_SESSIONS:
+        session_store.popitem(last=False)
+    session_store[session_id] = {
+        "website_url": "",
+        "conversation_history": [],
+    }
+    return session_store[session_id]
 
 
 def _progress(page_state: Optional[WebPageState]) -> Dict[str, Any]:
@@ -270,6 +305,7 @@ async def get_form_state():
 @app.post("/api/form/reset")
 async def reset_form():
     global engines
+    session_store.clear()
     if active_engine_name == "simulated":
         engines["simulated"] = SimulatedBrowserEngine()
         set_active_browser_engine(engines["simulated"])
@@ -301,7 +337,7 @@ async def list_mcp_tools():
         {
             "name": tool.name,
             "description": tool.description,
-            "inputSchema": tool.inputSchema,
+            "inputSchema": getattr(tool, "inputSchema", None) or getattr(tool, "input_schema", {}),
         }
         for tool in tools
     ]
@@ -314,15 +350,22 @@ async def get_session_traces(session_id: str):
 
 @app.get("/api/evaluation/results")
 async def get_evaluation_results():
-    from tests.evaluation.gold_scenarios import GOLD_SCENARIOS
+    try:
+        from tests.evaluation.gold_scenarios import GOLD_SCENARIOS
+    except ImportError:
+        return {
+            "total_scenarios": 0,
+            "scenarios": [],
+            "note": "Gold evaluation scenarios module is not bundled in this deployment.",
+        }
 
     scenarios = [
         {
             "id": scenario["id"],
             "name": scenario["name"],
             "description": scenario["description"],
-            "expected_decision": scenario["expected_decision"],
-            "expected_status": scenario["expected_status"],
+            "expected_decision": scenario.get("expected_decision", "EXECUTE"),
+            "expected_status": scenario.get("expected_status", "action_completed"),
             "min_confidence": scenario.get("min_confidence", 0.0),
         }
         for scenario in GOLD_SCENARIOS
@@ -346,8 +389,16 @@ async def get_safety_summary():
 
 @app.post("/api/interact", response_model=UserInteractionResponse)
 async def handle_user_interaction(request: UserInteractionRequest):
-    if request.engine and request.engine in engines and engines[request.engine]:
-        set_active_browser_engine(engines[request.engine])
+    requested_engine = (
+        engines[request.engine]
+        if request.engine and request.engine in engines and engines[request.engine]
+        else get_active_browser_engine()
+    )
+    with scoped_browser_engine(requested_engine):
+        return await _run_user_interaction(request)
+
+
+async def _run_user_interaction(request: UserInteractionRequest):
 
     profile = request.accessibility_profile or AccessibilityProfile()
     session = _session(request.session_id)
@@ -367,7 +418,10 @@ async def handle_user_interaction(request: UserInteractionRequest):
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"Unable to open that website: {exc}") from exc
 
+        prev_url = session.get("website_url", "")
         session["website_url"] = pasted_url
+        if prev_url and prev_url != pasted_url:
+            session["conversation_history"] = []
         remaining_text = _strip_url(message, pasted_url)
 
         if not remaining_text:
@@ -377,9 +431,15 @@ async def handle_user_interaction(request: UserInteractionRequest):
             session["conversation_history"].append({"role": "user", "content": message})
 
             next_question = await form_agent.next_question(page_state, profile)
+            if not page_state.fields:
+                followup = "No fillable form fields were found on this page."
+            elif next_question:
+                followup = next_question
+            else:
+                followup = "All required fields look ready, or you can share details for any optional field."
             assistant_message = (
                 f"I opened {page_state.title or pasted_url} and found {len(page_state.fields)} interactive form fields. "
-                + (next_question or "The form is already complete; you can review it before submission.")
+                + followup
             )
             session["conversation_history"].append({"role": "assistant", "content": assistant_message})
             return UserInteractionResponse(
@@ -507,10 +567,8 @@ async def extension_assist(request: ExtensionAssistRequest):
         current_focus=request.current_focus,
     )
 
-    previous_engine = get_active_browser_engine()
-    set_active_browser_engine(engine)
     tracer = Tracer(session_id=request.session_id, store=audit_store)
-    try:
+    with scoped_browser_engine(engine):
         graph = build_accessbridge_graph(tracer=tracer)
         final_state = await graph.ainvoke(
             {
@@ -522,9 +580,6 @@ async def extension_assist(request: ExtensionAssistRequest):
                 "user_confirmed": bool(request.confirmed),
             }
         )
-    finally:
-        if previous_engine is not None:
-            set_active_browser_engine(previous_engine)
 
     page_state: Optional[WebPageState] = final_state.get("page_state")
     assistant_msg = final_state.get(

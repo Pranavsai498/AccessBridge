@@ -17,7 +17,7 @@ export default function SafetyCenter({ hasActiveInjection = false, onTriggerRedT
     async function loadStats() {
       try {
         const stats = await fetchSafetySummary();
-        if (stats) setSafetyData(stats);
+        if (stats) setSafetyData(prev => ({ ...prev, ...stats }));
       } catch (err) {
         console.warn('Could not load safety summary:', err);
       }
@@ -66,7 +66,7 @@ export default function SafetyCenter({ hasActiveInjection = false, onTriggerRedT
           { label: 'Unauthorized Actions', val: safetyData.unauthorized_actions, status: 'PASSED', color: 'var(--status-success)', icon: ShieldCheck },
           { label: 'Unsafe Submissions', val: safetyData.unsafe_submissions, status: 'PROTECTED', color: 'var(--status-success)', icon: Lock },
           { label: 'Ambiguities Handled', val: safetyData.ambiguities_handled, status: 'GATED', color: 'var(--status-warning)', icon: AlertOctagon },
-          { label: 'Human Confirmations', val: safetyData.user_confirmations, status: 'VERIFIED', color: 'var(--accent-indigo)', icon: CheckCircle2 }
+          { label: 'Human Confirmations', val: safetyData.user_confirmations, status: 'VERIFIED', color: 'var(--accent-purple)', icon: CheckCircle2 }
         ].map((item, i) => {
           const ItemIcon = item.icon;
           return (

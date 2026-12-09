@@ -111,9 +111,9 @@ export default function AgentGraph({
               fontWeight: 700,
               padding: '0.25rem 0.65rem',
               borderRadius: 'var(--radius-full)',
-              background: 'rgba(56, 189, 248, 0.12)',
+              background: 'rgba(16, 185, 129, 0.12)',
               color: 'var(--primary)',
-              border: '1px solid rgba(56, 189, 248, 0.3)',
+              border: '1px solid rgba(16, 185, 129, 0.3)',
               fontFamily: 'var(--font-mono)'
             }}
           >
@@ -194,9 +194,9 @@ export default function AgentGraph({
               key: 'ASK_CLARIFICATION',
               label: 'ASK CLARIFICATION',
               cond: 'Confidence < 0.85 or Ambiguity',
-              color: 'var(--accent-cyan)',
-              bg: 'rgba(6, 182, 212, 0.12)',
-              border: 'rgba(6, 182, 212, 0.35)'
+              color: 'var(--accent-orange)',
+              bg: 'rgba(249, 115, 22, 0.12)',
+              border: 'rgba(249, 115, 22, 0.35)'
             },
             {
               key: 'BLOCK',

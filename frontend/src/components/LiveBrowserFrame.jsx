@@ -23,9 +23,9 @@ export default function LiveBrowserFrame({ engine, pageState, onSwitchEngine, on
               fontWeight: 700,
               padding: '0.35rem 0.75rem',
               borderRadius: '6px',
-              background: engine === 'playwright' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(129, 140, 248, 0.2)',
-              color: engine === 'playwright' ? 'var(--primary)' : 'var(--accent-violet)',
-              border: `1px solid ${engine === 'playwright' ? 'var(--primary)' : 'var(--accent-violet)'}`
+              background: engine === 'playwright' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(192, 70, 184, 0.2)',
+              color: engine === 'playwright' ? 'var(--primary)' : 'var(--accent-purple)',
+              border: `1px solid ${engine === 'playwright' ? 'var(--primary)' : 'var(--accent-purple)'}`
             }}
           >
             Engine: {engine === 'playwright' ? '🌐 Real Browser (Playwright)' : '⚡ Simulated Form'}

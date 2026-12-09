@@ -52,6 +52,15 @@ class WebUnderstandingAgent:
         return page_state
 
     @staticmethod
+    def _is_filled(field: FormField) -> bool:
+        val = field.current_value
+        if val is None or val == "":
+            return False
+        if field.type in ("checkbox", "radio"):
+            return str(val).strip().lower() not in ("", "false", "0", "off", "no")
+        return True
+
+    @staticmethod
     def get_active_or_next_field(page_state: WebPageState) -> Optional[FormField]:
         if page_state.current_focus:
             focused = next(
@@ -62,11 +71,14 @@ class WebUnderstandingAgent:
                 ),
                 None,
             )
-            if focused and (focused.required and not focused.current_value):
+            if focused and (focused.required and not WebUnderstandingAgent._is_filled(focused)):
                 return focused
 
         for field in page_state.fields:
-            if field.visible and field.required and not field.current_value:
+            if field.visible and field.required and not WebUnderstandingAgent._is_filled(field):
                 return field
 
-        return next((field for field in page_state.fields if field.visible), None)
+        return next(
+            (field for field in page_state.fields if field.visible and not WebUnderstandingAgent._is_filled(field)),
+            None,
+        )

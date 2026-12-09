@@ -49,7 +49,7 @@ export default function AgentNode({
                 height: '28px',
                 borderRadius: 'var(--radius-sm)',
                 background: isRunning
-                  ? 'rgba(56, 189, 248, 0.2)'
+                  ? 'rgba(16, 185, 129, 0.2)'
                   : isBlocked
                   ? 'rgba(244, 63, 94, 0.2)'
                   : 'rgba(255, 255, 255, 0.05)',
@@ -79,7 +79,7 @@ export default function AgentNode({
                 background: 'var(--primary-glow)',
                 padding: '0.15rem 0.45rem',
                 borderRadius: 'var(--radius-full)',
-                border: '1px solid rgba(56, 189, 248, 0.4)'
+                border: '1px solid rgba(16, 185, 129, 0.4)'
               }}
             >
               <Loader2 style={{ width: 10, height: 10, animation: 'spin 1s linear infinite' }} />

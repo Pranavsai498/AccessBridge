@@ -1,5 +1,6 @@
 """Deterministic validation layer for Gemini-proposed form actions."""
 
+import math
 import re
 from datetime import datetime
 from typing import List
@@ -105,7 +106,7 @@ class VerificationAgent:
             elif field.type == "number":
                 try:
                     numeric = float(str(update.value).replace(",", "").replace("₹", "").replace("$", ""))
-                    if numeric < 0:
+                    if not math.isfinite(numeric) or numeric < 0:
                         raise ValueError
                 except (TypeError, ValueError):
                     format_valid = False

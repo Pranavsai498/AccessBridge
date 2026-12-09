@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Wrench, CheckCircle2, Clock, Terminal, ChevronRight } from 'lucide-react';
+import { Wrench, CheckCircle2, AlertCircle, Clock, Terminal, ChevronRight } from 'lucide-react';
 import { fetchMcpTools } from '../api/client';
 
 export default function ToolActivity({ traces = [] }) {
@@ -26,7 +26,7 @@ export default function ToolActivity({ traces = [] }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Wrench style={{ width: 18, height: 18, color: 'var(--accent-cyan)' }} />
+            <Wrench style={{ width: 18, height: 18, color: 'var(--accent-orange)' }} />
             <h3 style={{ fontFamily: 'var(--font-display)', fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
               MODEL CONTEXT PROTOCOL (MCP) TOOL ACTIVITY
             </h3>
@@ -42,9 +42,9 @@ export default function ToolActivity({ traces = [] }) {
             fontWeight: 700,
             padding: '0.2rem 0.65rem',
             borderRadius: 'var(--radius-full)',
-            background: 'rgba(6, 182, 212, 0.12)',
-            color: 'var(--accent-cyan)',
-            border: '1px solid rgba(6, 182, 212, 0.35)',
+            background: 'rgba(249, 115, 22, 0.12)',
+            color: 'var(--accent-orange)',
+            border: '1px solid rgba(249, 115, 22, 0.35)',
             fontFamily: 'var(--font-mono)'
           }}
         >
@@ -75,14 +75,19 @@ export default function ToolActivity({ traces = [] }) {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '280px', overflowY: 'auto', paddingRight: '0.25rem' }}>
-            {toolTraces.map((t, idx) => (
+            {toolTraces.map((t, idx) => {
+              const succeeded = t.tool_result?.success !== false;
+              const timeStr = t.timestamp
+                ? (t.timestamp.includes('T') ? t.timestamp.split('T')[1]?.split('.')[0] : t.timestamp.split('.')[0])
+                : 'live';
+              return (
               <div
                 key={idx}
                 style={{
                   padding: '0.75rem 1rem',
                   borderRadius: 'var(--radius-sm)',
                   background: 'var(--bg-surface-elevated)',
-                  border: '1px solid var(--border-subtle)',
+                  border: `1px solid ${succeeded ? 'var(--border-subtle)' : 'var(--status-danger-border)'}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -91,9 +96,13 @@ export default function ToolActivity({ traces = [] }) {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-                  <CheckCircle2 style={{ width: 14, height: 14, color: 'var(--status-success)', flexShrink: 0 }} />
+                  {succeeded ? (
+                    <CheckCircle2 style={{ width: 14, height: 14, color: 'var(--status-success)', flexShrink: 0 }} />
+                  ) : (
+                    <AlertCircle style={{ width: 14, height: 14, color: 'var(--status-danger)', flexShrink: 0 }} />
+                  )}
                   <div>
-                    <span style={{ fontWeight: 700, color: 'var(--accent-cyan)' }}>
+                    <span style={{ fontWeight: 700, color: 'var(--accent-orange)' }}>
                       {t.tool_call}
                     </span>
                     <span style={{ color: 'var(--text-muted)', marginLeft: '0.35rem' }}>
@@ -107,22 +116,23 @@ export default function ToolActivity({ traces = [] }) {
                     style={{
                       fontSize: '0.65rem',
                       fontWeight: 700,
-                      color: 'var(--status-success)',
-                      background: 'var(--status-success-bg)',
+                      color: succeeded ? 'var(--status-success)' : 'var(--status-danger)',
+                      background: succeeded ? 'var(--status-success-bg)' : 'var(--status-danger-bg)',
                       padding: '0.1rem 0.4rem',
                       borderRadius: 'var(--radius-xs)',
-                      border: '1px solid var(--status-success-border)'
+                      border: `1px solid ${succeeded ? 'var(--status-success-border)' : 'var(--status-danger-border)'}`
                     }}
                   >
-                    SUCCESS
+                    {succeeded ? 'SUCCESS' : 'FAILED'}
                   </span>
                   <span style={{ fontSize: '0.68rem', color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
                     <Clock style={{ width: 10, height: 10 }} />
-                    {t.timestamp ? t.timestamp.split('T')[1]?.split('.')[0] || 'live' : '42ms'}
+                    {timeStr}
                   </span>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

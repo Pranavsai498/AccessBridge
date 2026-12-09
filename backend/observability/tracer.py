@@ -9,6 +9,7 @@ from backend.models.schemas import TraceEntry
 from backend.observability.audit_store import AuditStore
 from backend.safety.pii_guard import PIIGuard
 
+
 class Tracer:
     def __init__(self, session_id: str, store: Optional[AuditStore] = None):
         self.session_id = session_id
@@ -28,17 +29,21 @@ class Tracer:
         decision: Optional[str] = None,
         notes: Optional[str] = None
     ) -> TraceEntry:
-        # Redact PII in string values
+        # Redact PII across all structured trace payloads and notes
         clean_notes = PIIGuard.redact(notes) if notes else None
+        clean_input = PIIGuard.redact_structure(agent_input) if agent_input is not None else None
+        clean_output = PIIGuard.redact_structure(agent_output) if agent_output is not None else None
+        clean_tool_args = PIIGuard.redact_structure(tool_args) if tool_args is not None else None
+        clean_tool_result = PIIGuard.redact_structure(tool_result) if tool_result is not None else None
 
         entry = TraceEntry(
             timestamp=datetime.now().strftime("%H:%M:%S.%f")[:-3],
             agent_name=agent_name,
-            agent_input=agent_input,
-            agent_output=agent_output,
+            agent_input=clean_input,
+            agent_output=clean_output,
             tool_call=tool_call,
-            tool_args=tool_args,
-            tool_result=tool_result,
+            tool_args=clean_tool_args,
+            tool_result=clean_tool_result,
             confidence=confidence,
             risk=risk,
             decision=decision,

@@ -55,7 +55,7 @@ export default function ConfirmationModal({ payload, onConfirm, onCancel }) {
             style={{
               flex: 1,
               background: 'var(--accent-emerald)',
-              color: '#090d16',
+              color: '#0a0a0a',
               fontWeight: 800,
               fontSize: '0.95rem',
               padding: '0.85rem 1.25rem',

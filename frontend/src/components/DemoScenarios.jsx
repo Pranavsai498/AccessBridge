@@ -77,9 +77,9 @@ export default function DemoScenarios({ onRunScenario, isProcessing = false }) {
             fontWeight: 700,
             padding: '0.2rem 0.65rem',
             borderRadius: 'var(--radius-full)',
-            background: 'rgba(56, 189, 248, 0.12)',
+            background: 'rgba(16, 185, 129, 0.12)',
             color: 'var(--primary)',
-            border: '1px solid rgba(56, 189, 248, 0.35)',
+            border: '1px solid rgba(16, 185, 129, 0.35)',
             fontFamily: 'var(--font-mono)'
           }}
         >
@@ -107,7 +107,7 @@ export default function DemoScenarios({ onRunScenario, isProcessing = false }) {
               ? 'var(--status-warning-bg)'
               : sc.badgeVariant === 'danger'
               ? 'var(--status-danger-bg)'
-              : 'rgba(56, 189, 248, 0.12)';
+              : 'rgba(16, 185, 129, 0.12)';
 
           const badgeBorder =
             sc.badgeVariant === 'success'
@@ -116,7 +116,7 @@ export default function DemoScenarios({ onRunScenario, isProcessing = false }) {
               ? 'var(--status-warning-border)'
               : sc.badgeVariant === 'danger'
               ? 'var(--status-danger-border)'
-              : 'rgba(56, 189, 248, 0.3)';
+              : 'rgba(16, 185, 129, 0.3)';
 
           return (
             <div

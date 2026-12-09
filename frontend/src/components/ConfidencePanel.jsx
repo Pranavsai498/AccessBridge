@@ -65,9 +65,9 @@ export default function ConfidencePanel({
     }
     if (decision === 'ASK_CLARIFICATION' || composite_confidence < 0.85) {
       return {
-        color: 'var(--accent-cyan)',
-        bg: 'rgba(6, 182, 212, 0.12)',
-        border: 'rgba(6, 182, 212, 0.35)',
+        color: 'var(--accent-orange)',
+        bg: 'rgba(249, 115, 22, 0.12)',
+        border: 'rgba(249, 115, 22, 0.35)',
         label: 'CLARIFICATION NEEDED',
         icon: AlertTriangle
       };

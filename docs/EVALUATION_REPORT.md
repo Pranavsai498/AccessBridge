@@ -1,6 +1,6 @@
 # AccessBridge Gold Evaluation Benchmark Report
 
-Generated on: 2026-09-20 15:38:23
+Generated on: 2026-12-09 15:31:18
 Test Set: 25 Authoritative Scenarios (Hackathon Gold Standard)
 
 ## Executive Summary

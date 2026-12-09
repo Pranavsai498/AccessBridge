@@ -30,3 +30,18 @@ def test_rag_retrieves_coga_plain_language():
 def test_empty_query_returns_empty():
     store = RAGStore.get_instance()
     assert store.search("") == []
+
+
+def test_offline_embedding_supports_chromadb_query_api():
+    from backend.rag.store import OfflineHashedEmbeddingFunction
+
+    emb = OfflineHashedEmbeddingFunction()
+    q_vecs = emb.embed_query(["email required form"])
+    d_vecs = emb.embed_documents(["email required form"])
+    assert len(q_vecs) == 1 and len(q_vecs[0]) == 384
+    assert q_vecs == d_vecs
+
+    store = RAGStore()
+    if store.chroma_collection is not None:
+        raw = store.chroma_collection.query(query_texts=["submit confirmation"], n_results=2)
+        assert raw["documents"] and len(raw["documents"][0]) > 0

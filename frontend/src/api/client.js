@@ -36,7 +36,7 @@ export async function fetchFormState() {
 }
 
 export async function fetchTraces(sessionId) {
-  const res = await fetch(`${API_BASE}/api/traces/${sessionId}`);
+  const res = await fetch(`${API_BASE}/api/traces/${encodeURIComponent(sessionId)}`);
   return parseResponse(res);
 }
 

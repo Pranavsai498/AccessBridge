@@ -27,12 +27,22 @@ logger = logging.getLogger(__name__)
 
 
 class LLMProvider:
+    FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+    _client_cache: Dict[tuple, Any] = {}
+    _form_schema_cache: Dict[tuple, List[Dict[str, Any]]] = {}
+    _resolved_model: Optional[str] = None
+
     def __init__(self):
         self.provider_type = settings.LLM_PROVIDER.lower()
         self.client = None
+        self.model_name = self.effective_model()
         self._init_client()
 
-    def _init_client(self) -> None:
+    @classmethod
+    def effective_model(cls) -> str:
+        return cls._resolved_model or settings.GEMINI_MODEL
+
+    def _init_client(self, model_override: Optional[str] = None) -> None:
         if self.provider_type != "gemini":
             logger.warning(
                 "LLM_PROVIDER=%s. AccessBridge form semantics are configured for Gemini.",
@@ -44,15 +54,31 @@ class LLMProvider:
             logger.warning("GEMINI_API_KEY is missing; using deterministic fallback.")
             return
 
+        model_name = model_override or self.effective_model()
+        self.model_name = model_name
+        cache_key = (self.provider_type, settings.GEMINI_API_KEY, model_name)
+        if cache_key in LLMProvider._client_cache:
+            self.client = LLMProvider._client_cache[cache_key]
+            return
+
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
 
-            self.client = ChatGoogleGenerativeAI(
-                google_api_key=settings.GEMINI_API_KEY,
-                model=settings.GEMINI_MODEL,
-                temperature=0,
-            )
-            logger.info("Gemini initialized with model=%s", settings.GEMINI_MODEL)
+            try:
+                self.client = ChatGoogleGenerativeAI(
+                    google_api_key=settings.GEMINI_API_KEY,
+                    model=model_name,
+                    temperature=0,
+                    max_retries=1,
+                )
+            except TypeError:
+                self.client = ChatGoogleGenerativeAI(
+                    google_api_key=settings.GEMINI_API_KEY,
+                    model=model_name,
+                    temperature=0,
+                )
+            LLMProvider._client_cache[cache_key] = self.client
+            logger.info("Gemini initialized with model=%s", model_name)
         except Exception:
             logger.exception("Failed to initialize Gemini client")
             self.client = None
@@ -61,20 +87,48 @@ class LLMProvider:
     def available(self) -> bool:
         return self.client is not None
 
+    @staticmethod
+    def _is_model_not_found_error(exc: Exception) -> bool:
+        msg = str(exc).lower()
+        return ("404" in msg or "not_found" in msg) and (
+            "model" in msg or "no longer available" in msg or "is not found" in msg
+        )
+
     async def generate_response(self, system_prompt: str, user_prompt: str) -> str:
         """Generic Gemini response helper retained for compatibility."""
         if not self.client:
             return ""
 
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
         try:
-            response = await self.client.ainvoke(
-                [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ]
-            )
+            response = await self.client.ainvoke(messages)
             return self._content_to_text(getattr(response, "content", response))
-        except Exception:
+        except Exception as exc:
+            if (
+                self._is_model_not_found_error(exc)
+                and self.model_name != self.FALLBACK_GEMINI_MODEL
+            ):
+                logger.warning(
+                    "Gemini model '%s' is unavailable (404). Switching to '%s'.",
+                    self.model_name,
+                    self.FALLBACK_GEMINI_MODEL,
+                )
+                LLMProvider._resolved_model = self.FALLBACK_GEMINI_MODEL
+                self._init_client(model_override=self.FALLBACK_GEMINI_MODEL)
+                if self.client:
+                    try:
+                        response = await self.client.ainvoke(messages)
+                        return self._content_to_text(
+                            getattr(response, "content", response)
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Gemini response generation failed on fallback model"
+                        )
+                        return ""
             logger.exception("Gemini response generation failed")
             return ""
 
@@ -170,6 +224,20 @@ that is not reasonably supported by the message.
         if not self.client:
             return self._fallback_form_understanding(fields)
 
+        fields_sig = tuple(
+            (
+                f.field_id,
+                f.name,
+                f.label,
+                f.type,
+                tuple((o.value, o.label) for o in f.options),
+            )
+            for f in fields
+        )
+        cached = LLMProvider._form_schema_cache.get((self.model_name, fields_sig))
+        if cached is not None:
+            return [dict(item) for item in cached]
+
         serialized_fields = [
             {
                 "field_id": f.field_id,
@@ -244,6 +312,9 @@ a conservative description based on the supplied evidence.
 
         if len(output) != len(fields):
             return self._fallback_form_understanding(fields)
+        if len(LLMProvider._form_schema_cache) >= 128:
+            LLMProvider._form_schema_cache.clear()
+        LLMProvider._form_schema_cache[(self.model_name, fields_sig)] = [dict(item) for item in output]
         return output
 
     async def map_user_answer_to_fields(

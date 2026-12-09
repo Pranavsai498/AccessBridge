@@ -1,12 +1,12 @@
 :root {
-  --ab-bg: #0f172a;
-  --ab-surface: #16223c;
-  --ab-surface-2: #1e2c4a;
-  --ab-text: #f1f5f9;
-  --ab-muted: #a8b6cf;
+  --ab-bg: #0f0f0f;
+  --ab-surface: #171717;
+  --ab-surface-2: #222222;
+  --ab-text: #f5f5f5;
+  --ab-muted: #a3a3a3;
   --ab-accent: #6ee7b7;
   --ab-accent-strong: #10b981;
-  --ab-user: #2563eb;
+  --ab-user: #10b981;
   --ab-danger: #fda4af;
   --ab-radius: 12px;
   color-scheme: dark;
@@ -34,7 +34,7 @@ body {
 
 .ab-header {
   padding: 14px 16px 10px;
-  border-bottom: 1px solid #27354f;
+  border-bottom: 1px solid #2e2e2e;
 }
 .ab-header h1 { margin: 0; font-size: 17px; letter-spacing: 0.3px; }
 .ab-sub { margin: 4px 0 0; color: var(--ab-muted); font-size: 13px; }
@@ -78,7 +78,7 @@ body {
 .ab-confirm p { margin: 0 0 10px; font-size: 14px; }
 .ab-confirm-actions { display: flex; gap: 8px; }
 
-.ab-composer { padding: 12px 16px 10px; border-top: 1px solid #27354f; }
+.ab-composer { padding: 12px 16px 10px; border-top: 1px solid #2e2e2e; }
 .ab-label { display: block; font-size: 13px; color: var(--ab-muted); margin-bottom: 6px; }
 .ab-input-row { display: flex; gap: 8px; align-items: flex-end; }
 
@@ -88,7 +88,7 @@ textarea, input[type="url"] {
   resize: vertical;
   background: var(--ab-surface);
   color: var(--ab-text);
-  border: 1px solid #334867;
+  border: 1px solid #3a3a3a;
   border-radius: 10px;
   padding: 9px 11px;
   font: inherit;
@@ -97,13 +97,13 @@ textarea, input[type="url"] {
 .ab-btn {
   background: var(--ab-surface-2);
   color: var(--ab-text);
-  border: 1px solid #3a4d72;
+  border: 1px solid #404040;
   border-radius: 10px;
   padding: 9px 13px;
   font: inherit;
   cursor: pointer;
 }
-.ab-btn:hover { background: #26375c; }
+.ab-btn:hover { background: #262626; }
 .ab-btn-primary { background: var(--ab-accent-strong); border-color: var(--ab-accent-strong); color: #04241a; font-weight: 600; }
 .ab-btn-primary:hover { background: var(--ab-accent); }
 .ab-icon { min-width: 42px; }

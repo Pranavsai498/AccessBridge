@@ -14,11 +14,13 @@ from backend.llm.provider import LLMProvider
 from backend.mcp.tools import (
     browser_click,
     browser_focus_element,
+    browser_get_page,
     browser_get_value,
     browser_select,
     browser_type,
     browser_validate_form,
 )
+from backend.models.schemas import WebPageState
 from backend.observability.tracer import Tracer
 
 
@@ -110,14 +112,25 @@ async def execution_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[
     if action.intent == "submit" or action.action_type == "submit":
         result = await browser_validate_form()
         if not result.get("is_valid"):
+            page_state = state.get("page_state")
+            field_map = {f.field_id: f for f in (page_state.fields if page_state else [])}
+            missing_ids = result.get("missing_required", [])
+            missing_labels = [
+                (field_map[fid].label.rstrip("*").strip() if fid in field_map else fid)
+                for fid in missing_ids
+            ]
+            missing_text = ", ".join(missing_labels)
+            next_missing = next((field_map[fid] for fid in missing_ids if fid in field_map), state.get("active_field"))
             return {
                 "action_result": {"success": False, "validation": result},
+                "active_field": next_missing,
                 "status": "need_clarification",
                 "assistant_message": (
-                    "The form is not ready to submit yet. "
-                    "Please complete the remaining required information."
+                    f"The form is not ready to submit yet. Please complete: {missing_text}."
+                    if missing_text
+                    else "The form is not ready to submit yet. Please complete the remaining required information."
                 ),
-                "explanation": "; ".join(result.get("missing_required", [])),
+                "explanation": "; ".join(missing_labels or missing_ids),
             }
 
         clicked = await browser_click("submit_btn")
@@ -151,9 +164,21 @@ async def execution_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[
                 "interaction": prefs.get("accessibility_mode", profile.interaction)
                 if prefs.get("accessibility_mode", "standard") != "standard"
                 else profile.interaction,
-                "cognitive": "simplified_language" if prefs.get("simplified_language") else profile.cognitive,
-                "high_contrast": True if prefs.get("high_contrast") else profile.high_contrast,
-                "font_scale": max(profile.font_scale, 1.25) if prefs.get("high_contrast") else profile.font_scale,
+                "cognitive": (
+                    "simplified_language"
+                    if prefs.get("simplified_language") is True
+                    else ("standard" if prefs.get("simplified_language") is False else profile.cognitive)
+                ),
+                "high_contrast": (
+                    prefs["high_contrast"]
+                    if isinstance(prefs.get("high_contrast"), bool)
+                    else profile.high_contrast
+                ),
+                "font_scale": (
+                    max(profile.font_scale, 1.25)
+                    if prefs.get("high_contrast") is True
+                    else (1.0 if prefs.get("high_contrast") is False else profile.font_scale)
+                ),
             }
         )
         tracer.log(
@@ -171,6 +196,26 @@ async def execution_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[
         }
 
     if action.intent == "reset" or action.action_type == "clear":
+        if state.get("user_confirmed"):
+            page_state = state.get("page_state")
+            if page_state:
+                for field in page_state.fields:
+                    if not field.visible:
+                        continue
+                    if field.type in {"text", "email", "number", "date", "textarea", "tel", "url", "password"}:
+                        await browser_type(field.field_id, "")
+                    elif field.type == "checkbox" and str(field.current_value).lower() in {"true", "yes", "checked", "1"}:
+                        await browser_click(field.field_id)
+            raw_after = await browser_get_page()
+            cleared_page = WebPageState(**raw_after)
+            return {
+                "action_result": {"success": True, "status": "RESET_COMPLETED"},
+                "page_state": cleared_page,
+                "active_field": WebUnderstandingAgent.get_active_or_next_field(cleared_page),
+                "status": "action_completed",
+                "assistant_message": "I cleared the form fields so you can start over.",
+                "explanation": "Form fields were cleared after explicit user confirmation.",
+            }
         return {
             "action_result": {"success": False, "status": "RESET_REQUIRES_DIRECT_UI"},
             "status": "need_confirmation",
@@ -188,11 +233,16 @@ async def execution_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[
 
     execution_results = []
     successful_updates = []
+    page_fields = state.get("page_state").fields if state.get("page_state") else []
 
     for update in updates:
         success = False
         tool_name = update.action_type
         value = update.value
+        target_field = next(
+            (field for field in page_fields if field.field_id == update.field_id),
+            None,
+        )
 
         if update.action_type == "type":
             success = await browser_type(update.field_id, str(value))
@@ -202,19 +252,19 @@ async def execution_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[
             tool_name = "browser_select"
         elif update.action_type in {"click", "focus"}:
             if update.action_type == "click":
-                # For checkboxes, clicking is a toggle. Only click when the
-                # current state differs from Gemini's desired boolean state.
-                target_field = next(
-                    (field for field in state.get("page_state").fields if field.field_id == update.field_id),
-                    None,
-                )
-                if target_field and target_field.type == "checkbox" and isinstance(update.value, bool):
+                if target_field and target_field.type == "radio" and value not in (None, ""):
+                    success = await browser_select(update.field_id, str(value))
+                    tool_name = "browser_select"
+                elif target_field and target_field.type == "checkbox" and isinstance(update.value, bool):
+                    # For checkboxes, clicking is a toggle. Only click when the
+                    # current state differs from Gemini's desired boolean state.
                     current = await browser_get_value(update.field_id)
                     current_checked = str(current).lower() in {"true", "yes", "checked", "1"}
                     success = True if current_checked == update.value else await browser_click(update.field_id)
+                    tool_name = "browser_click"
                 else:
                     success = await browser_click(update.field_id)
-                tool_name = "browser_click"
+                    tool_name = "browser_click"
             else:
                 success = await browser_focus_element(update.field_id)
                 tool_name = "browser_focus_element"
@@ -241,7 +291,28 @@ async def execution_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[
             notes=f"Executed Gemini-proposed update on {update.field_id}.",
         )
 
-    updated_page = await WebUnderstandingAgent(tracer=tracer).inspect()
+    raw_updated_page = await browser_get_page()
+    updated_page = WebPageState(**raw_updated_page)
+    prev_semantics = {
+        f.field_id: (f.semantic_name, f.semantic_description)
+        for f in page_fields
+        if f.semantic_name
+    }
+    needs_semantic_refresh = False
+    reconciled_fields = []
+    for f in updated_page.fields:
+        if f.field_id in prev_semantics:
+            sem_name, sem_desc = prev_semantics[f.field_id]
+            reconciled_fields.append(
+                f.model_copy(update={"semantic_name": sem_name, "semantic_description": sem_desc})
+            )
+        else:
+            needs_semantic_refresh = True
+            reconciled_fields.append(f)
+    updated_page = updated_page.model_copy(update={"fields": reconciled_fields})
+    if needs_semantic_refresh and updated_page.fields:
+        updated_page = await FormInteractionAgent(llm_provider=LLMProvider(), tracer=tracer).understand_page_form(updated_page)
+
     next_field = WebUnderstandingAgent.get_active_or_next_field(updated_page)
 
     def answered(field):
@@ -258,7 +329,7 @@ async def execution_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[
 
     question = None
     if missing_required:
-        question_agent = FormInteractionAgent(tracer=tracer)
+        question_agent = FormInteractionAgent(llm_provider=LLMProvider(), tracer=tracer)
         question = await question_agent.next_question(
             page_state=updated_page,
             profile=state.get("accessibility_profile"),
@@ -267,9 +338,29 @@ async def execution_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[
     success_count = len(successful_updates)
     total = len(updates)
 
-    if question:
+    if total > 0 and success_count == 0:
+        return {
+            "action_result": {"success": False, "updates": execution_results},
+            "page_state": updated_page,
+            "active_field": next_field,
+            "status": "error",
+            "assistant_message": (
+                "I understood your answer, but I could not update those fields on the live form. "
+                + (question or "Please review the form panel and try again.")
+            ),
+            "explanation": (
+                f"0/{total} browser update(s) succeeded; check live form DOM bindings."
+            ),
+        }
+
+    if question and success_count == total:
         assistant_message = (
             f"I filled {success_count} piece{'s' if success_count != 1 else ''} of information. "
+            f"{question}"
+        )
+    elif question:
+        assistant_message = (
+            f"I filled {success_count} of {total} items, though {total - success_count} could not be updated. "
             f"{question}"
         )
     elif success_count == total:
@@ -330,23 +421,34 @@ async def clarification_node(state: AccessBridgeGraphState, tracer: Tracer) -> D
 
 async def confirmation_node(state: AccessBridgeGraphState, tracer: Tracer) -> Dict[str, Any]:
     page_state = state.get("page_state")
+    proposal = state.get("action_proposal")
+    is_reset = bool(proposal and (proposal.intent == "reset" or proposal.action_type == "clear"))
+    pending_action = "clear" if is_reset else "submit"
+
     summary_lines = []
-    for field in page_state.fields:
+    fields = page_state.fields if page_state else []
+    for field in fields:
         if field.visible and field.current_value not in {None, ""}:
-            summary_lines.append(f"• {field.label}: {field.current_value}")
+            display_val = "••••••••" if field.type == "password" else field.current_value
+            summary_lines.append(f"• {field.label}: {display_val}")
 
     summary = "\n".join(summary_lines) or "All required form details are ready."
-    msg = "Your form is ready. Please review the answers below before I submit the application."
+    if is_reset:
+        msg = "Please confirm that you want to clear all entered information from this form."
+        explanation = "Clearing the form is a destructive action and requires explicit human approval."
+    else:
+        msg = "Your form is ready. Please review the answers below before I submit the application."
+        explanation = "Final submission is a high-impact action and requires explicit human approval."
 
     tracer.log(
         agent_name="ConfirmationNode",
-        notes="Final submission paused for explicit human approval.",
+        notes=f"High-impact action '{pending_action}' paused for explicit human approval.",
     )
     return {
         "status": "need_confirmation",
         "assistant_message": msg,
-        "explanation": "Final submission is a high-impact action and requires explicit human approval.",
-        "action_result": {"pending_summary": summary, "pending_action": "submit"},
+        "explanation": explanation,
+        "action_result": {"pending_summary": summary, "pending_action": pending_action},
     }
 
 

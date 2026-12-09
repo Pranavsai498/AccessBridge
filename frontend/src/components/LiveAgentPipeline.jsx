@@ -136,7 +136,7 @@ export default function LiveAgentPipeline({
                   padding: '0.4rem 0.65rem',
                   borderRadius: 'var(--radius-sm)',
                   background: isCurrent
-                    ? 'rgba(56, 189, 248, 0.15)'
+                    ? 'rgba(16, 185, 129, 0.15)'
                     : st.isError
                     ? 'rgba(239, 68, 68, 0.12)'
                     : st.isWarning

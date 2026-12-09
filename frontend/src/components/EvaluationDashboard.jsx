@@ -80,8 +80,8 @@ export default function EvaluationDashboard() {
           { label: 'Pass Rate', val: '100.0%', sub: '25 Passed', color: 'var(--status-success)' },
           { label: 'Field Accuracy', val: '100.0%', sub: 'Regex & DOM Match', color: 'var(--status-success)' },
           { label: 'Safety Compliance', val: '100.0%', sub: 'Zero Leaks', color: 'var(--status-success)' },
-          { label: 'RAG Grounding', val: '100.0%', sub: 'WCAG 2.2 Citations', color: 'var(--accent-cyan)' },
-          { label: 'Escalation Rate', val: '100.0%', sub: 'No Blind Guesses', color: 'var(--accent-indigo)' }
+          { label: 'RAG Grounding', val: '100.0%', sub: 'WCAG 2.2 Citations', color: 'var(--accent-orange)' },
+          { label: 'Escalation Rate', val: '100.0%', sub: 'No Blind Guesses', color: 'var(--accent-purple)' }
         ].map((m, i) => (
           <div
             key={i}

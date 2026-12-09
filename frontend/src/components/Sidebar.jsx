@@ -22,7 +22,8 @@ export default function Sidebar({
   isBrowserConnected = true,
   citationsCount = 0,
   safetyDecision = null,
-  tracesCount = 0
+  tracesCount = 0,
+  judgeMode = false
 }) {
   const safetyBadge = safetyDecision?.decision === 'BLOCK'
     ? 'Blocked'
@@ -31,15 +32,15 @@ export default function Sidebar({
     : 'Protected';
 
   const navItems = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard, badge: 'Home' },
-    { id: 'live_task', label: 'Live Task', icon: MessageSquareCode, badge: taskStarted ? 'Active' : 'Ready' },
-    { id: 'agent_flow', label: 'Agent Flow', icon: GitBranch, badge: isProcessing ? 'Running' : '7 stages' },
-    { id: 'browser', label: 'Browser Preview', icon: Globe, badge: isBrowserConnected ? 'Connected' : 'Offline' },
-    { id: 'grounding', label: 'Grounding & RAG', icon: BookOpen, badge: citationsCount > 0 ? `${citationsCount} sources` : 'Ready' },
-    { id: 'safety', label: 'Safety Center', icon: ShieldAlert, badge: safetyBadge },
-    { id: 'scenarios', label: 'Demo Scenarios', icon: PlaySquare, badge: '5 Scenarios' },
-    { id: 'evaluation', label: 'Evaluation', icon: BarChart3, badge: '25 tests' },
-    { id: 'traces', label: 'Audit Trail', icon: History, badge: `${tracesCount} events` }
+    { id: 'overview', label: 'Home & Setup', icon: LayoutDashboard, badge: 'Start', group: 'user' },
+    { id: 'live_task', label: 'Fill a Form', icon: MessageSquareCode, badge: taskStarted ? 'Active' : 'Ready', group: 'user' },
+    { id: 'browser', label: 'Live Form View', icon: Globe, badge: isBrowserConnected ? 'Live' : 'Offline', group: 'user' },
+    { id: 'scenarios', label: 'Try Examples', icon: PlaySquare, badge: '5 Demos', group: 'user' },
+    { id: 'safety', label: 'Safety Shield', icon: ShieldAlert, badge: safetyBadge, group: 'inspector' },
+    { id: 'agent_flow', label: 'How It Thinks', icon: GitBranch, badge: isProcessing ? 'Running' : '7 steps', group: 'inspector' },
+    { id: 'grounding', label: 'A11y Rules', icon: BookOpen, badge: citationsCount > 0 ? `${citationsCount} cited` : 'WCAG 2.2', group: 'inspector' },
+    { id: 'evaluation', label: 'Test Results', icon: BarChart3, badge: '25 tests', group: 'inspector' },
+    { id: 'traces', label: 'Activity Log', icon: History, badge: `${tracesCount}`, group: 'inspector' }
   ];
 
   return (
@@ -80,6 +81,7 @@ export default function Sidebar({
             </span>
             <button
               type="button"
+              aria-label="Close navigation menu"
               onClick={onCloseMobile}
               style={{ background: 'transparent', color: 'var(--text-primary)', cursor: 'pointer' }}
             >
@@ -103,7 +105,7 @@ export default function Sidebar({
 
           {/* Navigation Links */}
           <nav aria-label="Main Application Navigation" style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            {navItems.map((item) => {
+            {navItems.filter((item) => judgeMode || item.group === 'user').map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               return (
@@ -151,9 +153,9 @@ export default function Sidebar({
                         fontWeight: 700,
                         padding: '0.1rem 0.4rem',
                         borderRadius: 'var(--radius-full)',
-                        background: isActive ? 'rgba(56, 189, 248, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+                        background: isActive ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 255, 255, 0.04)',
                         color: isActive ? 'var(--primary)' : 'var(--text-dim)',
-                        border: `1px solid ${isActive ? 'rgba(56, 189, 248, 0.3)' : 'var(--border-subtle)'}`,
+                        border: `1px solid ${isActive ? 'rgba(16, 185, 129, 0.3)' : 'var(--border-subtle)'}`,
                         fontFamily: 'var(--font-mono)'
                       }}
                     >
@@ -166,23 +168,22 @@ export default function Sidebar({
           </nav>
         </div>
 
-        {/* Sidebar Footer Info Card */}
         <div
           style={{
-            padding: '0.85rem',
+            padding: '0.75rem 0.85rem',
             borderRadius: 'var(--radius-sm)',
-            background: 'rgba(0, 0, 0, 0.3)',
+            background: 'rgba(0, 0, 0, 0.25)',
             border: '1px solid var(--border-subtle)'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.2rem' }}>
             <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--status-success)' }} />
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              Hackathon Ready
+              Safe &amp; Private
             </span>
           </div>
           <p style={{ fontSize: '0.68rem', color: 'var(--text-dim)', lineHeight: 1.35, margin: 0 }}>
-            LangGraph • FastMCP • ChromaDB • Playwright
+            Nothing is submitted without your approval.
           </p>
         </div>
       </aside>

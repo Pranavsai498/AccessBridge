@@ -20,11 +20,13 @@ import { fetchBrowserScreenshot, fetchA11yTree, fetchBrowserStatus } from '../ap
 export default function BrowserPreview({
   engine = 'playwright',
   pageState,
+  activeFieldId = null,
   onSwitchEngine,
   onResetForm,
   onNavigate,
   isProcessing = false,
-  traces = []
+  traces = [],
+  onSubmitForm
 }) {
   const [activeView, setActiveView] = useState('form'); // 'form' | 'screenshot' | 'a11y' | 'dom' | 'tools'
   const [screenshotData, setScreenshotData] = useState(null);
@@ -65,7 +67,8 @@ export default function BrowserPreview({
   };
 
   const fields = pageState?.fields || [];
-  const isConnected = fields.length > 0;
+  const hasPage = Boolean(pageState?.url);
+  const isConnected = fields.length > 0 || hasPage;
   const untrusted = pageState?.untrusted_content_detected;
   const isPlaywright = engine === 'playwright';
 
@@ -129,7 +132,16 @@ export default function BrowserPreview({
   };
 
   // Filter MCP tool actions from traces
-  const toolActions = traces?.filter(t => t.event_type === 'TOOL_CALL' || t.node === 'mcp_browser' || t.agent?.toLowerCase().includes('mcp')) || [];
+  const isFieldFilled = (f) => {
+    const v = f?.current_value;
+    if (v === null || v === undefined || v === '' || v === 'none') return false;
+    if (f?.type === 'checkbox' || f?.type === 'radio') {
+      return !['false', '0', 'off', 'no'].includes(String(v).trim().toLowerCase());
+    }
+    return true;
+  };
+
+  const toolActions = traces?.filter(t => Boolean(t.tool_call) || t.event_type === 'TOOL_CALL' || t.node === 'mcp_browser' || t.agent?.toLowerCase().includes('mcp') || t.agent_name === 'ExecutionNode') || [];
 
   return (
     <div
@@ -164,8 +176,8 @@ export default function BrowserPreview({
               width: '30px',
               height: '30px',
               borderRadius: 'var(--radius-sm)',
-              background: isPlaywright ? 'rgba(56, 189, 248, 0.15)' : 'rgba(129, 140, 248, 0.15)',
-              color: isPlaywright ? 'var(--primary)' : 'var(--accent-violet)',
+              background: isPlaywright ? 'rgba(16, 185, 129, 0.15)' : 'rgba(192, 70, 184, 0.15)',
+              color: isPlaywright ? 'var(--primary)' : 'var(--accent-purple)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center'
@@ -322,9 +334,9 @@ export default function BrowserPreview({
               borderRadius: 'var(--radius-sm)',
               fontSize: '0.7rem',
               fontWeight: 700,
-              background: isPlaywright ? 'rgba(56, 189, 248, 0.12)' : 'rgba(129, 140, 248, 0.12)',
-              color: isPlaywright ? 'var(--primary)' : 'var(--accent-violet)',
-              border: `1px solid ${isPlaywright ? 'rgba(56, 189, 248, 0.3)' : 'rgba(129, 140, 248, 0.3)'}`,
+              background: isPlaywright ? 'rgba(16, 185, 129, 0.12)' : 'rgba(192, 70, 184, 0.12)',
+              color: isPlaywright ? 'var(--primary)' : 'var(--accent-purple)',
+              border: `1px solid ${isPlaywright ? 'rgba(16, 185, 129, 0.3)' : 'rgba(192, 70, 184, 0.3)'}`,
               display: 'flex',
               alignItems: 'center',
               gap: '0.3rem',
@@ -428,7 +440,7 @@ export default function BrowserPreview({
             style={{
               padding: '0.15rem 0.45rem',
               borderRadius: 'var(--radius-full)',
-              background: pageState?.url?.includes('w3.org/WAI') ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+              background: pageState?.url?.includes('w3.org/WAI') ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.04)',
               border: `1px solid ${pageState?.url?.includes('w3.org/WAI') ? 'var(--primary)' : 'var(--border-subtle)'}`,
               color: pageState?.url?.includes('w3.org/WAI') ? 'var(--primary)' : 'var(--text-secondary)',
               fontSize: '0.67rem',
@@ -448,7 +460,7 @@ export default function BrowserPreview({
             style={{
               padding: '0.15rem 0.45rem',
               borderRadius: 'var(--radius-full)',
-              background: pageState?.url?.includes('quickref') ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+              background: pageState?.url?.includes('quickref') ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.04)',
               border: `1px solid ${pageState?.url?.includes('quickref') ? 'var(--primary)' : 'var(--border-subtle)'}`,
               color: pageState?.url?.includes('quickref') ? 'var(--primary)' : 'var(--text-secondary)',
               fontSize: '0.67rem',
@@ -468,7 +480,7 @@ export default function BrowserPreview({
             style={{
               padding: '0.15rem 0.45rem',
               borderRadius: 'var(--radius-full)',
-              background: pageState?.url?.includes('portal.html') ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+              background: pageState?.url?.includes('portal.html') ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.04)',
               border: `1px solid ${pageState?.url?.includes('portal.html') ? 'var(--primary)' : 'var(--border-subtle)'}`,
               color: pageState?.url?.includes('portal.html') ? 'var(--primary)' : 'var(--text-secondary)',
               fontSize: '0.67rem',
@@ -488,7 +500,7 @@ export default function BrowserPreview({
             style={{
               padding: '0.15rem 0.45rem',
               borderRadius: 'var(--radius-full)',
-              background: pageState?.url?.includes('8080/index') ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+              background: pageState?.url?.includes('8080/index') ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.04)',
               border: `1px solid ${pageState?.url?.includes('8080/index') ? 'var(--primary)' : 'var(--border-subtle)'}`,
               color: pageState?.url?.includes('8080/index') ? 'var(--primary)' : 'var(--text-secondary)',
               fontSize: '0.67rem',
@@ -587,15 +599,27 @@ export default function BrowserPreview({
         )}
 
         {/* VIEW 1: LIVE FORM (Centerpiece Rendered UI) */}
-        {isConnected && activeView === 'form' && (
+        {isConnected && activeView === 'form' && fields.length === 0 && (
+          <div style={{ textAlign: 'center', padding: '2.5rem 1.5rem', margin: 'auto' }}>
+            <Globe style={{ width: 34, height: 34, margin: '0 auto 0.75rem', color: 'var(--primary)' }} />
+            <h4 style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.35rem' }}>
+              {pageState?.title || 'Page Loaded'}
+            </h4>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', maxWidth: '420px', margin: '0 auto', lineHeight: 1.45 }}>
+              Connected to {pageState?.url}. No interactive form controls were detected on this page. You can switch to Screenshot or A11y Tree above, or open a form page.
+            </p>
+          </div>
+        )}
+
+        {isConnected && activeView === 'form' && fields.length > 0 && (
           <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             {/* Form Title Banner */}
             <div
               style={{
                 padding: '0.85rem 1rem',
                 borderRadius: 'var(--radius-sm)',
-                background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.1), rgba(129, 140, 248, 0.05))',
-                border: '1px solid rgba(56, 189, 248, 0.25)',
+                background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(192, 70, 184, 0.05))',
+                border: '1px solid rgba(16, 185, 129, 0.25)',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center'
@@ -617,19 +641,29 @@ export default function BrowserPreview({
                   color: 'var(--text-muted)'
                 }}
               >
-                {fields.filter(f => !!f.current_value && f.current_value !== 'none').length} of {fields.length} Completed
+                {fields.filter(isFieldFilled).length} of {fields.length} Completed
               </span>
             </div>
 
             {/* Rendered Inputs Grid */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '0.85rem' }}>
-              {fields.map((f) => {
-                const isFilled = !!f.current_value && f.current_value !== 'none';
-                const isFocused = f.is_focused;
+              {(() => {
+                const hasUnfilledDomFocus = fields.some(x => x.is_focused && !isFieldFilled(x));
+                return fields.map((f, idx) => {
+                const isFilled = isFieldFilled(f);
+                const isFocused = hasUnfilledDomFocus
+                  ? f.is_focused
+                  : (activeFieldId ? f.field_id === activeFieldId : f.is_focused);
+                const cleanLabel = (f.label || f.field_id || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+                const emptyPlaceholder = f.type === 'select' || f.type === 'radio'
+                  ? `[ Select ${cleanLabel} ]`
+                  : f.type === 'checkbox'
+                  ? '[ Unchecked ]'
+                  : (f.placeholder || `[ Enter ${cleanLabel} ]`);
 
                 return (
                   <div
-                    key={f.field_id}
+                    key={`${f.field_id}_${idx}`}
                     style={{
                       padding: '0.75rem 0.9rem',
                       borderRadius: 'var(--radius-sm)',
@@ -661,7 +695,7 @@ export default function BrowserPreview({
                           gap: '0.3rem'
                         }}
                       >
-                        <span>{f.label.replace('*', '').trim()}</span>
+                        <span>{cleanLabel}</span>
                         {f.required && (
                           <span style={{ color: 'var(--status-danger)', fontWeight: 900 }}>*</span>
                         )}
@@ -717,7 +751,7 @@ export default function BrowserPreview({
                         justifyContent: 'space-between'
                       }}
                     >
-                      <span>{isFilled ? f.current_value : (f.placeholder || `[ Enter ${f.label.replace('*', '').trim()} ]`)}</span>
+                      <span>{isFilled ? f.current_value : emptyPlaceholder}</span>
                       {isFilled && (
                         <CheckCircle2 style={{ width: 13, height: 13, color: 'var(--status-success)', flexShrink: 0 }} />
                       )}
@@ -731,7 +765,8 @@ export default function BrowserPreview({
                     )}
                   </div>
                 );
-              })}
+                });
+              })()}
             </div>
 
             {/* Bottom Form Submission Bar */}
@@ -747,6 +782,8 @@ export default function BrowserPreview({
             >
               <button
                 type="button"
+                onClick={() => onSubmitForm && onSubmitForm()}
+                disabled={isProcessing}
                 style={{
                   padding: '0.55rem 1.25rem',
                   borderRadius: 'var(--radius-sm)',
@@ -856,7 +893,7 @@ export default function BrowserPreview({
               style={{
                 fontFamily: 'var(--font-mono)',
                 fontSize: '0.72rem',
-                color: 'var(--accent-cyan)',
+                color: 'var(--accent-orange)',
                 lineHeight: 1.45,
                 whiteSpace: 'pre-wrap',
                 background: 'rgba(0, 0, 0, 0.4)',
@@ -876,7 +913,7 @@ export default function BrowserPreview({
               style={{
                 fontFamily: 'var(--font-mono)',
                 fontSize: '0.72rem',
-                color: 'var(--accent-cyan)',
+                color: 'var(--accent-orange)',
                 lineHeight: 1.4,
                 whiteSpace: 'pre-wrap',
                 background: 'rgba(0, 0, 0, 0.4)',
@@ -910,31 +947,39 @@ export default function BrowserPreview({
                 </p>
               </div>
             ) : (
-              toolActions.map((t, idx) => (
+              toolActions.map((t, idx) => {
+                const succeeded = t.tool_result?.success !== false;
+                return (
                 <div
                   key={idx}
                   style={{
                     padding: '0.65rem 0.85rem',
                     borderRadius: 'var(--radius-xs)',
                     background: 'rgba(0, 0, 0, 0.3)',
-                    border: '1px solid var(--border-subtle)',
+                    border: `1px solid ${succeeded ? 'var(--border-subtle)' : 'var(--status-danger-border)'}`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '0.5rem'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <CheckCircle2 style={{ width: 14, height: 14, color: 'var(--status-success)' }} />
-                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {t.event_type || 'browser_type'}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                    {succeeded ? (
+                      <CheckCircle2 style={{ width: 14, height: 14, color: 'var(--status-success)', flexShrink: 0 }} />
+                    ) : (
+                      <AlertCircle style={{ width: 14, height: 14, color: 'var(--status-danger)', flexShrink: 0 }} />
+                    )}
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {t.tool_call || t.event_type || 'browser_action'}
+                      {t.tool_args?.target_id ? ` (${t.tool_args.target_id})` : ''}
                     </span>
                   </div>
-                  <span style={{ fontSize: '0.68rem', fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>
-                    {t.latency_ms ? `${t.latency_ms} ms` : 'SUCCESS'}
+                  <span style={{ fontSize: '0.68rem', fontFamily: 'var(--font-mono)', color: succeeded ? 'var(--status-success)' : 'var(--status-danger)', fontWeight: 700, flexShrink: 0 }}>
+                    {t.latency_ms ? `${t.latency_ms} ms` : (succeeded ? 'SUCCESS' : 'FAILED')}
                   </span>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

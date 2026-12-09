@@ -66,9 +66,17 @@
     return "";
   }
 
+  function escapeCssIdent(str) {
+    return typeof CSS !== "undefined" && CSS.escape ? CSS.escape(str) : str.replace(/([^a-zA-Z0-9_-])/g, "\\$1");
+  }
+
+  function escapeAttrVal(str) {
+    return str.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  }
+
   function fieldKey(el, index) {
-    if (el.id) return `#${el.id}`;
-    if (el.name) return `${el.tagName.toLowerCase()}[name="${el.name}"]`;
+    if (el.id) return `#${escapeCssIdent(el.id)}`;
+    if (el.name) return `${el.tagName.toLowerCase()}[name="${escapeAttrVal(el.name)}"]`;
     if (!el.dataset.accessbridgeId) el.dataset.accessbridgeId = `ab-${index}`;
     return `[data-accessbridge-id="${el.dataset.accessbridgeId}"]`;
   }
@@ -178,10 +186,12 @@
 
   function highlight(el) {
     const previous = el.style.outline;
-    el.style.outline = "3px solid #1d4ed8";
+    const previousOffset = el.style.outlineOffset;
+    el.style.outline = "3px solid #10b981";
     el.style.outlineOffset = "2px";
     setTimeout(() => {
       el.style.outline = previous;
+      el.style.outlineOffset = previousOffset;
     }, 1800);
   }
 
@@ -204,7 +214,11 @@
       const form = document.querySelector("form");
       const button =
         document.querySelector("button[type=submit], input[type=submit]") ||
-        Array.from(document.querySelectorAll("button")).find((b) => /submit|send|apply/i.test(b.textContent));
+        Array.from(document.querySelectorAll('button, [role="button"]')).find((b) => {
+          if (!isVisible(b)) return false;
+          const label = `${b.getAttribute("aria-label") || ""} ${b.textContent || ""}`;
+          return /\b(submit|send|apply)\b/i.test(label) && !/\b(clear|reset|cancel|help|learn)\b/i.test(label);
+        });
       if (button) button.click();
       else if (form) form.submit();
       return { ok: !!(button || form), action: action.action };
@@ -226,8 +240,10 @@
         );
         if (match) el.value = match.value;
       }
-    } else if (el.type === "checkbox" || el.type === "radio") {
-      el.checked = action.action === "click" ? !el.checked : String(action.value) !== "no";
+    } else if (el.type === "checkbox") {
+      el.checked = action.action === "click" ? !el.checked : String(action.value).toLowerCase() !== "no" && String(action.value).toLowerCase() !== "false";
+    } else if (el.type === "radio") {
+      el.checked = true;
     } else if (el.isContentEditable) {
       el.textContent = action.value ?? "";
     } else {
@@ -251,7 +267,7 @@
     if (prefs.high_contrast) {
       rules.push(
         "html { filter: contrast(1.35) !important; }",
-        "*:focus { outline: 3px solid #1d4ed8 !important; outline-offset: 2px !important; }"
+        "*:focus { outline: 3px solid #10b981 !important; outline-offset: 2px !important; }"
       );
     }
     if (prefs.larger_text || prefs.simplified_language) {

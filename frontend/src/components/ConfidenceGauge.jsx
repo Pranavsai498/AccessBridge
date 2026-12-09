@@ -15,7 +15,7 @@ export default function ConfidenceGauge({ safetyDecision }) {
   const getScoreColor = () => {
     if (decision === 'BLOCK') return 'var(--accent-rose)';
     if (composite_confidence >= 0.85) return 'var(--accent-emerald)';
-    if (composite_confidence >= 0.65) return 'var(--accent-cyan)';
+    if (composite_confidence >= 0.65) return 'var(--accent-orange)';
     return 'var(--accent-amber)';
   };
 
